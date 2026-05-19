@@ -1,16 +1,18 @@
 import { Controller, Get, UseGuards, Req, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Person } from 'src/shared/entities/person.entity';
 import { Place } from 'src/shared/entities/place.entity';
 import { Banned } from 'src/shared/entities/banned.entity';
 import { BannedPlace, BannedPlaceStatus } from 'src/shared/entities/bannedPlace.entity';
+import { PersonPlaceAccess } from 'src/shared/entities/personPlaceAccess.entity';
 import { User, UserRole } from '../user/user.entity';
 import { UserService } from '../user/user.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { isAdmin } from '../auth/role-utils';
+import { TenantScopeService } from '../../shared/services/tenant-scope.service';
 
 @Controller('dashboard')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -20,9 +22,32 @@ export class DashboardController {
     @InjectRepository(Place) private readonly placeRepo: Repository<Place>,
     @InjectRepository(Banned) private readonly bannedRepo: Repository<Banned>,
     @InjectRepository(BannedPlace) private readonly bannedPlaceRepo: Repository<BannedPlace>,
+    @InjectRepository(PersonPlaceAccess) private readonly personPlaceAccessRepo: Repository<PersonPlaceAccess>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     private readonly userService: UserService,
+    private readonly tenantScopeService: TenantScopeService,
   ) {}
+
+  /**
+   * Counts the persons the given user is allowed to see.
+   * - ADMIN: every person in the system.
+   * - others without placeId: 0.
+   * - others: distinct personIds in PersonPlaceAccess scoped to the
+   *   user's accessible placeIds (own + sharing).
+   */
+  private async countAccessiblePersons(user: User): Promise<number> {
+    const accessiblePlaceIds = await this.tenantScopeService.getAccessiblePlaceIds(user);
+    if (accessiblePlaceIds === null) {
+      return this.personRepo.count();
+    }
+    if (accessiblePlaceIds.length === 0) return 0;
+    const raw = await this.personPlaceAccessRepo
+      .createQueryBuilder('a')
+      .select('COUNT(DISTINCT a.personId)', 'count')
+      .where('a.placeId IN (:...ids)', { ids: accessiblePlaceIds })
+      .getRawOne();
+    return parseInt(raw?.count || '0', 10);
+  }
 
   @Roles(UserRole.STAFF)
   @Get('summary')
@@ -44,10 +69,10 @@ export class DashboardController {
         // Sin lugar asignado, solo datos básicos
         // Optimización: ejecutar queries en paralelo
         const [totalPersons, activeBans] = await Promise.all([
-          this.personRepo.count(),
+          this.countAccessiblePersons(user as User),
           this.getActiveBansCount(user),
         ]);
-        
+
         return {
           totals: {
             totalPersons,
@@ -58,13 +83,13 @@ export class DashboardController {
 
       // Optimización: ejecutar todas las queries en paralelo
       const [place, placeStats, contactInfo, totalPersons, activeBans] = await Promise.all([
-        this.placeRepo.findOne({ 
+        this.placeRepo.findOne({
           where: { id: user.placeId },
           select: ['id', 'name'], // Solo campos necesarios
         }),
         this.getPlaceStats(user.placeId),
         this.getContactInfoForPlace(user.placeId),
-        this.personRepo.count(), // TODO: filtrar por place si es necesario
+        this.countAccessiblePersons(user as User),
         this.getActiveBansCount(user),
       ]);
 
@@ -83,7 +108,7 @@ export class DashboardController {
     // Datos base para todos los roles
     const baseStats = {
       totals: {
-        totalPersons: await this.personRepo.count(),
+        totalPersons: await this.countAccessiblePersons(user as User),
         activeBans: await this.getActiveBansCount(user),
       },
     };
@@ -119,7 +144,7 @@ export class DashboardController {
         // Sin lugar asignado, solo datos básicos
         // Optimización: ejecutar queries en paralelo
         const [totalPersons, activeBans] = await Promise.all([
-          this.personRepo.count(),
+          this.countAccessiblePersons(user as User),
           this.getActiveBansCount(user),
         ]);
         return {
@@ -139,16 +164,16 @@ export class DashboardController {
         recentActivity,
         usersUnderManagement, // Solo se usa si es HEAD_MANAGER
       ] = await Promise.all([
-        this.placeRepo.findOne({ 
+        this.placeRepo.findOne({
           where: { id: user.placeId },
           select: ['id', 'name'], // Solo campos necesarios
         }),
-        this.personRepo.count(),
+        this.countAccessiblePersons(user as User),
         this.getActiveBansCount(user),
         this.getPlaceStats(user.placeId),
         this.getRecentActivity(user.placeId),
         // Para HEAD_MANAGER, obtener usuarios; para MANAGER, retornar array vacío
-        user.role === UserRole.HEAD_MANAGER 
+        user.role === UserRole.HEAD_MANAGER
           ? this.getUsersForPlace(user.placeId)
           : Promise.resolve([]),
       ]);

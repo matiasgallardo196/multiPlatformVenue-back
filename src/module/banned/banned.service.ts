@@ -2026,6 +2026,32 @@ export class BannedService {
     if (!sourcePlace) throw new NotFoundException('Source place not found');
     if (!targetPlace) throw new NotFoundException('Target place not found');
 
+    // Cross-org guard: the target place must have explicitly opted in to
+    // receive bans from the source via its PlaceSettings, OR the caller
+    // must acknowledge the cross-org transfer with allowCrossOrg=true.
+    // This prevents an ADMIN from silently merging two unrelated venues.
+    const targetSettings = await this.placeSettingsRepository.findOne({
+      where: { placeId: targetPlaceId },
+    });
+    const hasConsent =
+      !!targetSettings &&
+      targetSettings.acceptExternalBans === true &&
+      (targetSettings.acceptBansFromPlaceIds || []).includes(dto.sourcePlaceId);
+    if (!hasConsent && !dto.allowCrossOrg) {
+      throw new ForbiddenException(
+        'Target place has not opted in to accept bans from this source. ' +
+          'Configure PlaceSettings.acceptBansFromPlaceIds for the target, ' +
+          'or pass allowCrossOrg=true to override (cross-org import).',
+      );
+    }
+    if (!hasConsent && dto.allowCrossOrg) {
+      this.logger.warn(
+        `Cross-org import override by ADMIN userId=${userId}: ` +
+          `source=${dto.sourcePlaceId} -> target=${targetPlaceId}. ` +
+          'No PlaceSettings consent present.',
+      );
+    }
+
     // Obtener BannedPlace aprobados del local origen
     const filter = dto.filter ?? ImportBansFilter.ACTIVE_ONLY;
     const query = this.bannedPlaceRepository

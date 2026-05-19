@@ -157,5 +157,74 @@ describe('BannedService — multi-tenant isolation', () => {
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
+
+    it('rejects ADMIN cross-org import without consent and without allowCrossOrg', async () => {
+      userService.findById.mockResolvedValue({
+        id: 'a1',
+        role: UserRole.ADMIN,
+      });
+      placeRepo.findOne
+        .mockResolvedValueOnce({ id: 'pA' })
+        .mockResolvedValueOnce({ id: 'pB' });
+      // Need the placeSettings repo mock that the service uses.
+      const settingsRepo = (service as any).placeSettingsRepository;
+      settingsRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.importBansFromPlace(
+          { sourcePlaceId: 'pA', targetPlaceId: 'pB' } as any,
+          'a1',
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('accepts ADMIN cross-org import when target opted-in via PlaceSettings', async () => {
+      userService.findById.mockResolvedValue({
+        id: 'a1',
+        role: UserRole.ADMIN,
+      });
+      placeRepo.findOne
+        .mockResolvedValueOnce({ id: 'pA' })
+        .mockResolvedValueOnce({ id: 'pB' });
+      const settingsRepo = (service as any).placeSettingsRepository;
+      settingsRepo.findOne.mockResolvedValue({
+        placeId: 'pB',
+        acceptExternalBans: true,
+        acceptBansFromPlaceIds: ['pA'],
+        sharePersons: false,
+        sharePersonsWithPlaceIds: [],
+      });
+      // Source query returns empty so the early return short-circuits cleanly.
+      bannedPlaceRepo.createQueryBuilder.mockReturnValue(makeQb());
+
+      const result = await service.importBansFromPlace(
+        { sourcePlaceId: 'pA', targetPlaceId: 'pB' } as any,
+        'a1',
+      );
+      expect(result).toEqual({ imported: 0, skipped: 0, personsGranted: 0 });
+    });
+
+    it('accepts ADMIN cross-org import with explicit allowCrossOrg override', async () => {
+      userService.findById.mockResolvedValue({
+        id: 'a1',
+        role: UserRole.ADMIN,
+      });
+      placeRepo.findOne
+        .mockResolvedValueOnce({ id: 'pA' })
+        .mockResolvedValueOnce({ id: 'pB' });
+      const settingsRepo = (service as any).placeSettingsRepository;
+      settingsRepo.findOne.mockResolvedValue(null);
+      bannedPlaceRepo.createQueryBuilder.mockReturnValue(makeQb());
+
+      const result = await service.importBansFromPlace(
+        {
+          sourcePlaceId: 'pA',
+          targetPlaceId: 'pB',
+          allowCrossOrg: true,
+        } as any,
+        'a1',
+      );
+      expect(result).toEqual({ imported: 0, skipped: 0, personsGranted: 0 });
+    });
   });
 });
