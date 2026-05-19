@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlaceSettings } from '../entities/placeSettings.entity';
+import { Place } from '../entities/place.entity';
 import { User } from '../../module/user/user.entity';
 import { isAdmin } from '../../module/auth/role-utils';
 
@@ -23,6 +24,8 @@ export class TenantScopeService {
   constructor(
     @InjectRepository(PlaceSettings)
     private readonly settingsRepository: Repository<PlaceSettings>,
+    @InjectRepository(Place)
+    private readonly placeRepository: Repository<Place>,
   ) {}
 
   /**
@@ -35,6 +38,19 @@ export class TenantScopeService {
 
     const ownPlaceId = user.placeId;
     const accessible = new Set<string>([ownPlaceId]);
+
+    // Same-city visibility: this domain treats the city as the natural
+    // tenant boundary (see banned.service.ts city-scoped queries). Every
+    // place in the user's city is therefore visible to them. Sharing
+    // settings layer on top to extend visibility across cities.
+    const ownCity = user.place?.city;
+    if (ownCity) {
+      const sameCity = await this.placeRepository.find({
+        where: { city: ownCity },
+        select: ['id'],
+      });
+      for (const p of sameCity) accessible.add(p.id);
+    }
 
     // Own settings: needed for both outbound enumeration AND for verifying
     // inbound consent (we only honor inbound shares we have accepted).

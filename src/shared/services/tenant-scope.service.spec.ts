@@ -3,11 +3,13 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TenantScopeService } from './tenant-scope.service';
 import { PlaceSettings } from '../entities/placeSettings.entity';
+import { Place } from '../entities/place.entity';
 import { User, UserRole } from '../../module/user/user.entity';
 
 describe('TenantScopeService', () => {
   let service: TenantScopeService;
   let settingsRepo: any;
+  let placeRepo: any;
   let qb: any;
 
   const baseUser = (overrides: Partial<User> = {}): User =>
@@ -19,7 +21,7 @@ describe('TenantScopeService', () => {
       supabaseUserId: 's1',
       role: UserRole.MANAGER,
       placeId: 'p1',
-      place: null,
+      place: { id: 'p1', city: 'FooCity' } as any,
       ...overrides,
     }) as User;
 
@@ -33,11 +35,15 @@ describe('TenantScopeService', () => {
       createQueryBuilder: jest.fn().mockReturnValue(qb),
       findOne: jest.fn().mockResolvedValue(null),
     };
+    placeRepo = {
+      find: jest.fn().mockResolvedValue([]),
+    };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         TenantScopeService,
         { provide: getRepositoryToken(PlaceSettings), useValue: settingsRepo },
+        { provide: getRepositoryToken(Place), useValue: placeRepo },
       ],
     }).compile();
 
@@ -50,13 +56,25 @@ describe('TenantScopeService', () => {
   });
 
   it('returns empty list for non-admin without a placeId', async () => {
-    const result = await service.getAccessiblePlaceIds(baseUser({ placeId: null }));
+    const result = await service.getAccessiblePlaceIds(
+      baseUser({ placeId: null, place: null }),
+    );
     expect(result).toEqual([]);
   });
 
-  it('returns own placeId only when no sharing exists', async () => {
+  it('returns own placeId only when no sharing and no same-city peers exist', async () => {
     const result = await service.getAccessiblePlaceIds(baseUser());
     expect(result).toEqual(['p1']);
+  });
+
+  it('includes every place in the same city (the natural tenant boundary)', async () => {
+    placeRepo.find.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }]);
+    const result = await service.getAccessiblePlaceIds(baseUser());
+    expect(result?.sort()).toEqual(['p1', 'p2', 'p3']);
+    expect(placeRepo.find).toHaveBeenCalledWith({
+      where: { city: 'FooCity' },
+      select: ['id'],
+    });
   });
 
   it('includes inbound ban sharing (source acceptsBansFrom us)', async () => {
