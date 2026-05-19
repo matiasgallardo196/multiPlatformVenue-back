@@ -41,10 +41,15 @@ export class BannedController {
 
   @Roles(UserRole.MANAGER)
   @Post('check-active')
-  checkActiveBans(@Body() body: CheckActiveBansDto) {
+  checkActiveBans(@Body() body: CheckActiveBansDto, @Req() req: any) {
+    const userId = (req.user as any)?.userId;
+    if (!userId) {
+      throw new Error('User ID not found in request');
+    }
     return this.bannedService.checkActiveBansByPersonAndPlaces(
       body.personId,
       body.placeIds,
+      userId,
     );
   }
 

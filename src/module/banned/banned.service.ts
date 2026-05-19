@@ -32,6 +32,7 @@ import { UserRole } from '../user/user.entity';
 import { lastValueFrom } from 'rxjs';
 import { BAN_NOTICE_WEBHOOK_URL } from '../../config/env.loader';
 import { hasRoleOrAbove, isAdmin } from '../auth/role-utils';
+import { TenantScopeService } from '../../shared/services/tenant-scope.service';
 import { BannedSortOption, getSortOptionOrDefault } from './banned-sort.enum';
 
 @Injectable()
@@ -56,6 +57,7 @@ export class BannedService {
     private readonly placeSettingsRepository: Repository<PlaceSettings>,
     private readonly userService: UserService,
     private readonly httpService: HttpService,
+    private readonly tenantScopeService: TenantScopeService,
   ) {}
 
   // isActive se expone desde la entidad con @Expose, no se persiste
@@ -235,6 +237,7 @@ export class BannedService {
   async checkActiveBansByPersonAndPlaces(
     personId: string,
     placeIds: string[],
+    userId: string,
   ): Promise<{
     personId: string;
     activeBans: Array<{
@@ -246,9 +249,23 @@ export class BannedService {
       status: BannedPlaceStatus;
     }>;
   }> {
+    const user = await this.userService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    // Tenant scoping: drop any placeId the caller is not allowed to query.
+    // ADMIN passes through unchanged.
+    const allowedPlaceIds = await this.tenantScopeService.filterToAccessiblePlaces(
+      user,
+      placeIds,
+    );
+
+    if (allowedPlaceIds.length === 0) {
+      return { personId, activeBans: [] };
+    }
+
     const { placesWithActiveBans } = await this.checkActiveBansForPlaces(
       personId,
-      placeIds,
+      allowedPlaceIds,
     );
     return {
       personId,

@@ -49,7 +49,11 @@ describe('BannedService - addViolation', () => {
         { provide: getRepositoryToken(BannedPlace), useValue: bannedPlaceRepo },
         { provide: getRepositoryToken(Place), useValue: placeRepo },
         { provide: getRepositoryToken(BannedHistory), useValue: historyRepo },
+        { provide: getRepositoryToken(require('src/shared/entities/personPlaceAccess.entity').PersonPlaceAccess), useValue: { find: jest.fn(), save: jest.fn(), create: jest.fn() } },
+        { provide: getRepositoryToken(require('src/shared/entities/placeSettings.entity').PlaceSettings), useValue: { findOne: jest.fn() } },
         { provide: UserService, useValue: userService },
+        { provide: require('@nestjs/axios').HttpService, useValue: { post: jest.fn() } },
+        { provide: require('../../shared/services/tenant-scope.service').TenantScopeService, useValue: { filterToAccessiblePlaces: jest.fn(), canAccessPlace: jest.fn(), getAccessiblePlaceIds: jest.fn() } },
       ],
     }).compile();
 
@@ -127,7 +131,11 @@ describe('BannedService - create guard for existing active ban in user place', (
         { provide: getRepositoryToken(BannedPlace), useValue: bannedPlaceRepo },
         { provide: getRepositoryToken(Place), useValue: placeRepo },
         { provide: getRepositoryToken(BannedHistory), useValue: historyRepo },
+        { provide: getRepositoryToken(require('src/shared/entities/personPlaceAccess.entity').PersonPlaceAccess), useValue: { find: jest.fn(), save: jest.fn(), create: jest.fn() } },
+        { provide: getRepositoryToken(require('src/shared/entities/placeSettings.entity').PlaceSettings), useValue: { findOne: jest.fn() } },
         { provide: UserService, useValue: userService },
+        { provide: require('@nestjs/axios').HttpService, useValue: { post: jest.fn() } },
+        { provide: require('../../shared/services/tenant-scope.service').TenantScopeService, useValue: { filterToAccessiblePlaces: jest.fn(), canAccessPlace: jest.fn(), getAccessiblePlaceIds: jest.fn() } },
       ],
     }).compile();
 
@@ -137,14 +145,18 @@ describe('BannedService - create guard for existing active ban in user place', (
   it('should block create when active ban exists in user place (manager)', async () => {
     userService.findById.mockResolvedValue({ id: 'm1', role: UserRole.MANAGER, placeId: 'p1', place: { city: 'Foo' } });
     personRepo.findOne!.mockResolvedValue({ id: 'person1' } as Person);
+    (placeRepo as any).find = jest.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }] as any);
 
     const qbMock: any = {
       leftJoin: () => qbMock,
+      leftJoinAndSelect: () => qbMock,
       where: () => qbMock,
       andWhere: () => qbMock,
       getOne: jest.fn().mockResolvedValue({ id: 'banExisting' }),
+      getMany: jest.fn().mockResolvedValue([]),
     };
     (bannedRepo as any).createQueryBuilder = jest.fn().mockReturnValue(qbMock);
+    (bannedPlaceRepo as any).createQueryBuilder = jest.fn().mockReturnValue(qbMock);
 
     await expect(
       service.create(
@@ -168,11 +180,14 @@ describe('BannedService - create guard for existing active ban in user place', (
 
     const qbMock: any = {
       leftJoin: () => qbMock,
+      leftJoinAndSelect: () => qbMock,
       where: () => qbMock,
       andWhere: () => qbMock,
       getOne: jest.fn().mockResolvedValue(null),
+      getMany: jest.fn().mockResolvedValue([]),
     };
     (bannedRepo as any).createQueryBuilder = jest.fn().mockReturnValue(qbMock);
+    (bannedPlaceRepo as any).createQueryBuilder = jest.fn().mockReturnValue(qbMock);
 
     // Minimal save path dependencies
     (placeRepo as any).find = jest.fn().mockResolvedValue([{ id: 'p2' }] as any);

@@ -31,20 +31,33 @@ export class PlaceController {
 
   @Roles(UserRole.STAFF, UserRole.MANAGER)
   @Get()
-  findAll(@Query('page') page?: string, @Query('limit') limit?: string, @Query('search') search?: string) {
+  findAll(
+    @Req() req: any,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('search') search?: string,
+  ) {
+    const userId = (req.user as any)?.userId;
+    if (!userId) {
+      throw new Error('User ID not found in request');
+    }
     // Si no se pasan parámetros de paginación, retornar array para compatibilidad
     if (!page && !limit && !search) {
-      return this.placeService.findAllSimple();
+      return this.placeService.findAllSimple(userId);
     }
     const pageNum = Math.max(1, Number(page || '1'));
     const limitNum = Math.min(100, Math.max(1, Number(limit || '20')));
-    return this.placeService.findAll({ page: pageNum, limit: limitNum, search: search?.trim() || undefined });
+    return this.placeService.findAll(userId, { page: pageNum, limit: limitNum, search: search?.trim() || undefined });
   }
 
   @Roles(UserRole.STAFF, UserRole.MANAGER)
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.placeService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: any) {
+    const userId = (req.user as any)?.userId;
+    if (!userId) {
+      throw new Error('User ID not found in request');
+    }
+    return this.placeService.findOne(id, userId);
   }
 
   @Roles(UserRole.ADMIN, UserRole.HEAD_MANAGER)

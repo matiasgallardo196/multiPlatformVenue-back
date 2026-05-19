@@ -1,0 +1,112 @@
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { TenantScopeService } from './tenant-scope.service';
+import { PlaceSettings } from '../entities/placeSettings.entity';
+import { User, UserRole } from '../../module/user/user.entity';
+
+describe('TenantScopeService', () => {
+  let service: TenantScopeService;
+  let settingsRepo: any;
+  let qb: any;
+
+  const baseUser = (overrides: Partial<User> = {}): User =>
+    ({
+      id: 'u1',
+      userName: 'u1',
+      email: null,
+      passwordHash: '',
+      supabaseUserId: 's1',
+      role: UserRole.MANAGER,
+      placeId: 'p1',
+      place: null,
+      ...overrides,
+    }) as User;
+
+  beforeEach(async () => {
+    qb = {
+      where: jest.fn().mockReturnThis(),
+      orWhere: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+    settingsRepo = {
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+      findOne: jest.fn().mockResolvedValue(null),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        TenantScopeService,
+        { provide: getRepositoryToken(PlaceSettings), useValue: settingsRepo },
+      ],
+    }).compile();
+
+    service = moduleRef.get(TenantScopeService);
+  });
+
+  it('returns null (no scoping) for ADMIN', async () => {
+    const result = await service.getAccessiblePlaceIds(baseUser({ role: UserRole.ADMIN }));
+    expect(result).toBeNull();
+  });
+
+  it('returns empty list for non-admin without a placeId', async () => {
+    const result = await service.getAccessiblePlaceIds(baseUser({ placeId: null }));
+    expect(result).toEqual([]);
+  });
+
+  it('returns own placeId only when no sharing exists', async () => {
+    const result = await service.getAccessiblePlaceIds(baseUser());
+    expect(result).toEqual(['p1']);
+  });
+
+  it('includes inbound sharing (places that share with us)', async () => {
+    qb.getMany.mockResolvedValue([
+      { placeId: 'p2' } as PlaceSettings,
+      { placeId: 'p3' } as PlaceSettings,
+    ]);
+    const result = await service.getAccessiblePlaceIds(baseUser());
+    expect(result?.sort()).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('includes outbound sharing from own settings', async () => {
+    settingsRepo.findOne.mockResolvedValue({
+      placeId: 'p1',
+      sharePersonsWithPlaceIds: ['p4'],
+      acceptBansFromPlaceIds: ['p5'],
+    } as PlaceSettings);
+    const result = await service.getAccessiblePlaceIds(baseUser());
+    expect(result?.sort()).toEqual(['p1', 'p4', 'p5']);
+  });
+
+  it('canAccessPlace returns true for ADMIN regardless of input', async () => {
+    expect(
+      await service.canAccessPlace(baseUser({ role: UserRole.ADMIN }), 'pXYZ'),
+    ).toBe(true);
+  });
+
+  it('canAccessPlace rejects non-accessible places', async () => {
+    expect(await service.canAccessPlace(baseUser(), 'p999')).toBe(false);
+  });
+
+  it('canAccessPlace accepts own place', async () => {
+    expect(await service.canAccessPlace(baseUser(), 'p1')).toBe(true);
+  });
+
+  it('filterToAccessiblePlaces drops cross-tenant ids', async () => {
+    qb.getMany.mockResolvedValue([{ placeId: 'p2' } as PlaceSettings]);
+    const result = await service.filterToAccessiblePlaces(baseUser(), [
+      'p1',
+      'p2',
+      'p999',
+    ]);
+    expect(result.sort()).toEqual(['p1', 'p2']);
+  });
+
+  it('filterToAccessiblePlaces passes through everything for ADMIN', async () => {
+    const result = await service.filterToAccessiblePlaces(
+      baseUser({ role: UserRole.ADMIN }),
+      ['p1', 'p2', 'p999'],
+    );
+    expect(result.sort()).toEqual(['p1', 'p2', 'p999']);
+  });
+});

@@ -11,12 +11,14 @@ import { PlaceSettings } from 'src/shared/entities/placeSettings.entity';
 import { BannedService } from './banned.service';
 import { BannedController } from './banned.controller';
 import { UserModule } from '../user/user.module';
+import { TenantScopeModule } from '../../shared/services/tenant-scope.module';
 
 @Module({
   imports: [
     HttpModule,
     TypeOrmModule.forFeature([Banned, Person, BannedPlace, Place, BannedHistory, PersonPlaceAccess, PlaceSettings]),
     UserModule,
+    TenantScopeModule,
   ],
   providers: [BannedService],
   controllers: [BannedController],

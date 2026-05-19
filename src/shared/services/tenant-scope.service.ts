@@ -1,0 +1,76 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { PlaceSettings } from '../entities/placeSettings.entity';
+import { User } from '../../module/user/user.entity';
+import { isAdmin } from '../../module/auth/role-utils';
+
+/**
+ * Centralized helper for resolving the set of placeIds that a given user
+ * is allowed to read.
+ *
+ * Source of truth:
+ *  - ADMIN: full access (returns null sentinel meaning "no scoping needed").
+ *  - Others: their own placeId, plus every place that has them listed in
+ *    `sharePersonsWithPlaceIds` (inbound person sharing) or
+ *    `acceptBansFromPlaceIds` (inbound ban routing), plus every place they
+ *    themselves have listed in their own outbound settings (so the UI can
+ *    render the configured connections).
+ *  - Users without a placeId: empty set.
+ */
+@Injectable()
+export class TenantScopeService {
+  constructor(
+    @InjectRepository(PlaceSettings)
+    private readonly settingsRepository: Repository<PlaceSettings>,
+  ) {}
+
+  /**
+   * Returns the placeIds the user can read.
+   * `null` is a sentinel that means "no scoping" (ADMIN).
+   */
+  async getAccessiblePlaceIds(user: User): Promise<string[] | null> {
+    if (isAdmin(user.role)) return null;
+    if (!user.placeId) return [];
+
+    const ownPlaceId = user.placeId;
+    const accessible = new Set<string>([ownPlaceId]);
+
+    // Inbound: places that share something with us.
+    const inbound = await this.settingsRepository
+      .createQueryBuilder('s')
+      .where(':ownPlaceId = ANY(s.sharePersonsWithPlaceIds)', { ownPlaceId })
+      .orWhere(':ownPlaceId = ANY(s.acceptBansFromPlaceIds)', { ownPlaceId })
+      .getMany();
+    for (const s of inbound) accessible.add(s.placeId);
+
+    // Outbound: places we share with (so the UI can list our own configuration).
+    const own = await this.settingsRepository.findOne({ where: { placeId: ownPlaceId } });
+    if (own) {
+      for (const id of own.sharePersonsWithPlaceIds || []) accessible.add(id);
+      for (const id of own.acceptBansFromPlaceIds || []) accessible.add(id);
+    }
+
+    return Array.from(accessible);
+  }
+
+  /**
+   * True if the user can read data scoped to `placeId`.
+   */
+  async canAccessPlace(user: User, placeId: string): Promise<boolean> {
+    const ids = await this.getAccessiblePlaceIds(user);
+    if (ids === null) return true; // ADMIN
+    return ids.includes(placeId);
+  }
+
+  /**
+   * Returns the subset of `placeIds` the user can read.
+   * For ADMIN returns the input untouched.
+   */
+  async filterToAccessiblePlaces(user: User, placeIds: string[]): Promise<string[]> {
+    const accessible = await this.getAccessiblePlaceIds(user);
+    if (accessible === null) return [...placeIds];
+    const set = new Set(accessible);
+    return placeIds.filter((id) => set.has(id));
+  }
+}
