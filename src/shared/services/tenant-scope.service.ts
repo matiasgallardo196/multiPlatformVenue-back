@@ -36,19 +36,32 @@ export class TenantScopeService {
     const ownPlaceId = user.placeId;
     const accessible = new Set<string>([ownPlaceId]);
 
-    // Inbound: places that share something with us.
+    // Own settings: needed for both outbound enumeration AND for verifying
+    // inbound consent (we only honor inbound shares we have accepted).
+    const own = await this.settingsRepository.findOne({ where: { placeId: ownPlaceId } });
+    const ownAcceptPersons = new Set(own?.acceptPersonsFromPlaceIds || []);
+
+    // Inbound: places that share something with us. Person shares require
+    // BIDIRECTIONAL consent — the source listed us in sharePersonsWithPlaceIds
+    // AND we listed the source in acceptPersonsFromPlaceIds. Ban shares only
+    // require source consent (acceptBansFromPlaceIds lives on the source).
     const inbound = await this.settingsRepository
       .createQueryBuilder('s')
       .where(':ownPlaceId = ANY(s.sharePersonsWithPlaceIds)', { ownPlaceId })
       .orWhere(':ownPlaceId = ANY(s.acceptBansFromPlaceIds)', { ownPlaceId })
       .getMany();
-    for (const s of inbound) accessible.add(s.placeId);
+    for (const s of inbound) {
+      const offersPersons = (s.sharePersonsWithPlaceIds || []).includes(ownPlaceId);
+      const offersBans = (s.acceptBansFromPlaceIds || []).includes(ownPlaceId);
+      const personsAccepted = offersPersons && ownAcceptPersons.has(s.placeId);
+      if (personsAccepted || offersBans) accessible.add(s.placeId);
+    }
 
     // Outbound: places we share with (so the UI can list our own configuration).
-    const own = await this.settingsRepository.findOne({ where: { placeId: ownPlaceId } });
     if (own) {
       for (const id of own.sharePersonsWithPlaceIds || []) accessible.add(id);
       for (const id of own.acceptBansFromPlaceIds || []) accessible.add(id);
+      for (const id of own.acceptPersonsFromPlaceIds || []) accessible.add(id);
     }
 
     return Array.from(accessible);

@@ -164,8 +164,17 @@ export class PersonService {
       where: { sharePersons: true },
     });
 
-    const sharingWithUs = sharingVenues.filter((s) =>
-      s.sharePersonsWithPlaceIds.includes(user.placeId!),
+    // Bidirectional consent: source must offer (sharePersonsWithPlaceIds)
+    // AND we must accept (own.acceptPersonsFromPlaceIds).
+    const ownSettings = await this.settingsRepository.findOne({
+      where: { placeId: user.placeId },
+    });
+    const ownAccepted = new Set(ownSettings?.acceptPersonsFromPlaceIds || []);
+
+    const sharingWithUs = sharingVenues.filter(
+      (s) =>
+        s.sharePersonsWithPlaceIds.includes(user.placeId!) &&
+        ownAccepted.has(s.placeId),
     );
 
     const sharedPlaceIds = sharingWithUs.map((s) => s.placeId);

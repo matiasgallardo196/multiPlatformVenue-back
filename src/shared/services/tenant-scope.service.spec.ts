@@ -59,13 +59,48 @@ describe('TenantScopeService', () => {
     expect(result).toEqual(['p1']);
   });
 
-  it('includes inbound sharing (places that share with us)', async () => {
+  it('includes inbound ban sharing (source acceptsBansFrom us)', async () => {
     qb.getMany.mockResolvedValue([
-      { placeId: 'p2' } as PlaceSettings,
-      { placeId: 'p3' } as PlaceSettings,
+      {
+        placeId: 'p2',
+        sharePersonsWithPlaceIds: [],
+        acceptBansFromPlaceIds: ['p1'],
+      } as unknown as PlaceSettings,
     ]);
     const result = await service.getAccessiblePlaceIds(baseUser());
-    expect(result?.sort()).toEqual(['p1', 'p2', 'p3']);
+    expect(result?.sort()).toEqual(['p1', 'p2']);
+  });
+
+  it('drops inbound person share when receiver has not accepted (consent missing)', async () => {
+    qb.getMany.mockResolvedValue([
+      {
+        placeId: 'p2',
+        sharePersonsWithPlaceIds: ['p1'], // source offers
+        acceptBansFromPlaceIds: [],
+      } as unknown as PlaceSettings,
+    ]);
+    settingsRepo.findOne.mockResolvedValue({
+      placeId: 'p1',
+      acceptPersonsFromPlaceIds: [], // receiver has NOT accepted
+    } as unknown as PlaceSettings);
+    const result = await service.getAccessiblePlaceIds(baseUser());
+    expect(result?.sort()).toEqual(['p1']);
+  });
+
+  it('includes inbound person share when both sides have consented', async () => {
+    qb.getMany.mockResolvedValue([
+      {
+        placeId: 'p2',
+        sharePersonsWithPlaceIds: ['p1'],
+        acceptBansFromPlaceIds: [],
+      } as unknown as PlaceSettings,
+    ]);
+    settingsRepo.findOne.mockResolvedValue({
+      placeId: 'p1',
+      acceptPersonsFromPlaceIds: ['p2'],
+    } as unknown as PlaceSettings);
+    const result = await service.getAccessiblePlaceIds(baseUser());
+    expect(result?.sort()).toEqual(['p1', 'p2']);
   });
 
   it('includes outbound sharing from own settings', async () => {
@@ -93,7 +128,13 @@ describe('TenantScopeService', () => {
   });
 
   it('filterToAccessiblePlaces drops cross-tenant ids', async () => {
-    qb.getMany.mockResolvedValue([{ placeId: 'p2' } as PlaceSettings]);
+    qb.getMany.mockResolvedValue([
+      {
+        placeId: 'p2',
+        sharePersonsWithPlaceIds: [],
+        acceptBansFromPlaceIds: ['p1'],
+      } as unknown as PlaceSettings,
+    ]);
     const result = await service.filterToAccessiblePlaces(baseUser(), [
       'p1',
       'p2',

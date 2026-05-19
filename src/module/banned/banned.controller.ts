@@ -8,10 +8,13 @@ import {
   Patch,
   Post,
   UseGuards,
+  UseInterceptors,
   Req,
   Query,
 } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator';
+import { TenantScope } from '../../shared/services/tenant-scope.decorator';
+import { TenantScopingInterceptor } from '../../shared/services/tenant-scope.interceptor';
 import { BannedService } from './banned.service';
 import { CreateBannedDto } from './dto/create-banned.dto';
 import { UpdateBannedDto } from './dto/update-banned.dto';
@@ -40,6 +43,8 @@ export class BannedController {
   }
 
   @Roles(UserRole.MANAGER)
+  @TenantScope()
+  @UseInterceptors(TenantScopingInterceptor)
   @Post('check-active')
   checkActiveBans(@Body() body: CheckActiveBansDto, @Req() req: any) {
     const userId = (req.user as any)?.userId;

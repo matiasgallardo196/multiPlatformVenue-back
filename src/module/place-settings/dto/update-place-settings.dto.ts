@@ -18,4 +18,10 @@ export class UpdatePlaceSettingsDto {
   @IsArray()
   @IsUUID(undefined, { each: true })
   sharePersonsWithPlaceIds?: string[];
+
+  // Inbound consent: source places this venue accepts shared persons from.
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  acceptPersonsFromPlaceIds?: string[];
 }

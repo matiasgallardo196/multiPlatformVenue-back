@@ -52,11 +52,92 @@ export class PlaceSettingsService {
         acceptBansFromPlaceIds: [],
         sharePersons: false,
         sharePersonsWithPlaceIds: [],
+        acceptPersonsFromPlaceIds: [],
       });
       await this.settingsRepository.save(settings);
     }
 
     return settings;
+  }
+
+  /**
+   * HEAD_MANAGER / ADMIN accept an inbound person share from a source
+   * place. The source must already have THIS place in its
+   * sharePersonsWithPlaceIds, otherwise there is nothing to accept.
+   */
+  async acceptPersonShareFrom(
+    receivingPlaceId: string,
+    sourcePlaceId: string,
+    userId: string,
+  ): Promise<PlaceSettings> {
+    if (receivingPlaceId === sourcePlaceId) {
+      throw new BadRequestException('Source and receiving places must differ');
+    }
+    const user = await this.userService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    if (!isAdmin(user.role)) {
+      if (user.role !== UserRole.HEAD_MANAGER || user.placeId !== receivingPlaceId) {
+        throw new ForbiddenException('You can only accept shares for your own venue');
+      }
+    }
+
+    const sourceSettings = await this.settingsRepository.findOne({
+      where: { placeId: sourcePlaceId },
+    });
+    const offered =
+      !!sourceSettings &&
+      sourceSettings.sharePersons === true &&
+      (sourceSettings.sharePersonsWithPlaceIds || []).includes(receivingPlaceId);
+    if (!offered) {
+      throw new BadRequestException(
+        'The source place has not offered to share persons with this place',
+      );
+    }
+
+    let settings = await this.settingsRepository.findOne({
+      where: { placeId: receivingPlaceId },
+    });
+    if (!settings) {
+      settings = this.settingsRepository.create({
+        placeId: receivingPlaceId,
+        acceptPersonsFromPlaceIds: [sourcePlaceId],
+      });
+    } else if (!(settings.acceptPersonsFromPlaceIds || []).includes(sourcePlaceId)) {
+      settings.acceptPersonsFromPlaceIds = [
+        ...(settings.acceptPersonsFromPlaceIds || []),
+        sourcePlaceId,
+      ];
+    }
+    return this.settingsRepository.save(settings);
+  }
+
+  /**
+   * HEAD_MANAGER / ADMIN revoke a previously accepted inbound share.
+   */
+  async revokePersonShareFrom(
+    receivingPlaceId: string,
+    sourcePlaceId: string,
+    userId: string,
+  ): Promise<PlaceSettings> {
+    const user = await this.userService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    if (!isAdmin(user.role)) {
+      if (user.role !== UserRole.HEAD_MANAGER || user.placeId !== receivingPlaceId) {
+        throw new ForbiddenException('You can only revoke shares for your own venue');
+      }
+    }
+
+    const settings = await this.settingsRepository.findOne({
+      where: { placeId: receivingPlaceId },
+    });
+    if (!settings) throw new NotFoundException('Settings not found');
+
+    settings.acceptPersonsFromPlaceIds = (settings.acceptPersonsFromPlaceIds || []).filter(
+      (id) => id !== sourcePlaceId,
+    );
+    return this.settingsRepository.save(settings);
   }
 
   /**
@@ -99,6 +180,9 @@ export class PlaceSettingsService {
     if (dto.sharePersonsWithPlaceIds !== undefined) {
       settings.sharePersonsWithPlaceIds = dto.sharePersonsWithPlaceIds;
     }
+    if (dto.acceptPersonsFromPlaceIds !== undefined) {
+      settings.acceptPersonsFromPlaceIds = dto.acceptPersonsFromPlaceIds;
+    }
 
     // Validation: if switch is ON, must have at least one venue selected
     if (settings.acceptExternalBans && settings.acceptBansFromPlaceIds.length === 0) {
@@ -120,6 +204,7 @@ export class PlaceSettingsService {
     const allPlaceIds = [
       ...settings.acceptBansFromPlaceIds,
       ...settings.sharePersonsWithPlaceIds,
+      ...(settings.acceptPersonsFromPlaceIds || []),
     ];
     if (allPlaceIds.length > 0) {
       const existingPlaces = await this.placeRepository.count({
