@@ -6,13 +6,13 @@ import { Place } from 'src/shared/entities/place.entity';
 import { Banned } from 'src/shared/entities/banned.entity';
 import { BannedPlace, BannedPlaceStatus } from 'src/shared/entities/bannedPlace.entity';
 import { PersonPlaceAccess } from 'src/shared/entities/personPlaceAccess.entity';
+import { PlaceSettings } from 'src/shared/entities/placeSettings.entity';
 import { User, UserRole } from '../user/user.entity';
 import { UserService } from '../user/user.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { isAdmin } from '../auth/role-utils';
-import { TenantScopeService } from '../../shared/services/tenant-scope.service';
 
 @Controller('dashboard')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -23,28 +23,56 @@ export class DashboardController {
     @InjectRepository(Banned) private readonly bannedRepo: Repository<Banned>,
     @InjectRepository(BannedPlace) private readonly bannedPlaceRepo: Repository<BannedPlace>,
     @InjectRepository(PersonPlaceAccess) private readonly personPlaceAccessRepo: Repository<PersonPlaceAccess>,
+    @InjectRepository(PlaceSettings) private readonly placeSettingsRepo: Repository<PlaceSettings>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     private readonly userService: UserService,
-    private readonly tenantScopeService: TenantScopeService,
   ) {}
 
   /**
-   * Counts the persons the given user is allowed to see.
-   * - ADMIN: every person in the system.
-   * - others without placeId: 0.
-   * - others: distinct personIds in PersonPlaceAccess scoped to the
-   *   user's accessible placeIds (own + sharing).
+   * Counts the persons the given user is allowed to see in /persons.
+   *
+   * IMPORTANT: this must mirror person.service.getAccessiblePersonIds so
+   * the dashboard total matches what the user actually sees in the list:
+   *  - ADMIN: every person in the system.
+   *  - others without placeId: 0.
+   *  - others: distinct personIds in PersonPlaceAccess scoped to (own
+   *    placeId) + (places that offered to share with us AND we accepted
+   *    via acceptPersonsFromPlaceIds — bidirectional consent).
+   *
+   * We deliberately do NOT use TenantScopeService here. That helper
+   * includes same-city peers (the natural place-level tenant boundary),
+   * but persons follow a stricter access model than bans/places.
    */
   private async countAccessiblePersons(user: User): Promise<number> {
-    const accessiblePlaceIds = await this.tenantScopeService.getAccessiblePlaceIds(user);
-    if (accessiblePlaceIds === null) {
-      return this.personRepo.count();
+    if (isAdmin(user.role)) return this.personRepo.count();
+    if (!user.placeId) return 0;
+
+    const accessiblePlaceIds = new Set<string>([user.placeId]);
+
+    // Inbound person shares require bidirectional consent.
+    const ownSettings = await this.placeSettingsRepo.findOne({
+      where: { placeId: user.placeId },
+    });
+    const ownAccepted = new Set(ownSettings?.acceptPersonsFromPlaceIds || []);
+
+    if (ownAccepted.size > 0) {
+      const sources = await this.placeSettingsRepo.find({
+        where: { sharePersons: true },
+      });
+      for (const s of sources) {
+        if (
+          ownAccepted.has(s.placeId) &&
+          (s.sharePersonsWithPlaceIds || []).includes(user.placeId)
+        ) {
+          accessiblePlaceIds.add(s.placeId);
+        }
+      }
     }
-    if (accessiblePlaceIds.length === 0) return 0;
+
     const raw = await this.personPlaceAccessRepo
       .createQueryBuilder('a')
       .select('COUNT(DISTINCT a.personId)', 'count')
-      .where('a.placeId IN (:...ids)', { ids: accessiblePlaceIds })
+      .where('a.placeId IN (:...ids)', { ids: Array.from(accessiblePlaceIds) })
       .getRawOne();
     return parseInt(raw?.count || '0', 10);
   }
