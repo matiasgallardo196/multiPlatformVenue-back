@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlaceSettings } from '../entities/placeSettings.entity';
 import { Place } from '../entities/place.entity';
-import { User } from '../../module/user/user.entity';
+import { User, UserRole } from '../../module/user/user.entity';
 import { isAdmin } from '../../module/auth/role-utils';
 
 /**
@@ -37,12 +37,21 @@ export class TenantScopeService {
     if (!user.placeId) return [];
 
     const ownPlaceId = user.placeId;
+
+    // STAFF only ever sees their own local — no city directory, no sharing.
+    // (The front does not even expose a Places tab to STAFF.) City-wide
+    // discovery is a HEAD_MANAGER / MANAGER capability used to configure
+    // sharing and pick ban targets.
+    if (user.role === UserRole.STAFF) {
+      return [ownPlaceId];
+    }
+
     const accessible = new Set<string>([ownPlaceId]);
 
-    // Same-city visibility: this domain treats the city as the natural
-    // tenant boundary (see banned.service.ts city-scoped queries). Every
-    // place in the user's city is therefore visible to them. Sharing
-    // settings layer on top to extend visibility across cities.
+    // Same-city visibility (HEAD_MANAGER / MANAGER): the city is the natural
+    // directory boundary for venues — managers can see the other locales in
+    // their city to configure sharing / pick ban targets. Sharing settings
+    // layer on top to extend visibility across cities.
     const ownCity = user.place?.city;
     if (ownCity) {
       const sameCity = await this.placeRepository.find({

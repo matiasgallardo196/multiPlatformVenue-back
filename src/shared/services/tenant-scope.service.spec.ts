@@ -67,6 +67,25 @@ describe('TenantScopeService', () => {
     expect(result).toEqual(['p1']);
   });
 
+  it('STAFF sees ONLY its own place — no city directory, no sharing', async () => {
+    // Even with same-city peers and inbound sharing present, STAFF is
+    // restricted to its own local.
+    placeRepo.find.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }]);
+    qb.getMany.mockResolvedValue([
+      {
+        placeId: 'p9',
+        sharePersonsWithPlaceIds: ['p1'],
+        acceptBansFromPlaceIds: ['p1'],
+      } as unknown as PlaceSettings,
+    ]);
+    const result = await service.getAccessiblePlaceIds(
+      baseUser({ role: UserRole.STAFF }),
+    );
+    expect(result).toEqual(['p1']);
+    // STAFF must not even hit the city directory query.
+    expect(placeRepo.find).not.toHaveBeenCalled();
+  });
+
   it('includes every place in the same city (the natural tenant boundary)', async () => {
     placeRepo.find.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }]);
     const result = await service.getAccessiblePlaceIds(baseUser());

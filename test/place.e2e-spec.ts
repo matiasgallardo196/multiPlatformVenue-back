@@ -16,8 +16,8 @@ describe('Place + PlaceSettings (e2e)', () => {
     await app.close();
   });
 
-  describe('GET /places (city-scope)', () => {
-    it('STAFF de Sydney ve TODOS los places de Sydney (incluye otros venues)', async () => {
+  describe('GET /places (scope by role)', () => {
+    it('STAFF de Sydney ve SOLO su propio local (no otros de la ciudad)', async () => {
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A Sydney' });
       const placeB = await store.seedPlace({ city: 'Sydney', name: 'B Sydney' });
       const placeMel = await store.seedPlace({ city: 'Melbourne', name: 'Z Melbourne' });
@@ -27,27 +27,58 @@ describe('Place + PlaceSettings (e2e)', () => {
       expect(res.status).toBe(200);
       const ids = (res.body as any[]).map((p) => p.id);
       expect(ids).toContain(placeA.id);
+      expect(ids).not.toContain(placeB.id);
+      expect(ids).not.toContain(placeMel.id);
+    });
+
+    it('MANAGER de Sydney ve TODOS los places de Sydney (directorio de la ciudad)', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A Sydney' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B Sydney' });
+      const placeMel = await store.seedPlace({ city: 'Melbourne', name: 'Z Melbourne' });
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeA.id });
+
+      const res = await request(http).get('/places').set(asUser(mgr.id));
+      expect(res.status).toBe(200);
+      const ids = (res.body as any[]).map((p) => p.id);
+      expect(ids).toContain(placeA.id);
       expect(ids).toContain(placeB.id);
       expect(ids).not.toContain(placeMel.id);
     });
 
-    it('STAFF de Sydney NO ve places de Melbourne (sin sharing)', async () => {
+    it('MANAGER de Sydney NO ve places de Melbourne (sin sharing)', async () => {
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
       const placeMel = await store.seedPlace({ city: 'Melbourne', name: 'M' });
-      const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeA.id });
 
-      const res = await request(http).get('/places').set(asUser(staff.id));
+      const res = await request(http).get('/places').set(asUser(mgr.id));
       expect(res.status).toBe(200);
       const ids = (res.body as any[]).map((p) => p.id);
       expect(ids).not.toContain(placeMel.id);
     });
 
-    it('STAFF con sharing (otro venue en Melbourne acepta bans del placeId del STAFF) → SÍ ve ese venue', async () => {
+    it('MANAGER con sharing (venue de Melbourne acepta bans de su placeId) → SÍ ve ese venue', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const placeMel = await store.seedPlace({ city: 'Melbourne', name: 'M' });
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeA.id });
+
+      // Melbourne place accepts bans from Sydney placeA
+      await store.seedPlaceSettings({
+        placeId: placeMel.id,
+        acceptExternalBans: true,
+        acceptBansFromPlaceIds: [placeA.id],
+      });
+
+      const res = await request(http).get('/places').set(asUser(mgr.id));
+      expect(res.status).toBe(200);
+      const ids = (res.body as any[]).map((p) => p.id);
+      expect(ids).toContain(placeMel.id);
+      expect(ids).toContain(placeA.id);
+    });
+
+    it('STAFF con sharing igual ve SOLO su local (sharing es capacidad de manager)', async () => {
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
       const placeMel = await store.seedPlace({ city: 'Melbourne', name: 'M' });
       const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
-
-      // Melbourne place accepts bans from Sydney placeA
       await store.seedPlaceSettings({
         placeId: placeMel.id,
         acceptExternalBans: true,
@@ -57,8 +88,7 @@ describe('Place + PlaceSettings (e2e)', () => {
       const res = await request(http).get('/places').set(asUser(staff.id));
       expect(res.status).toBe(200);
       const ids = (res.body as any[]).map((p) => p.id);
-      expect(ids).toContain(placeMel.id);
-      expect(ids).toContain(placeA.id);
+      expect(ids).toEqual([placeA.id]);
     });
 
     it('ADMIN ve todos los places (incluso de otras ciudades)', async () => {
@@ -86,18 +116,30 @@ describe('Place + PlaceSettings (e2e)', () => {
   });
 
   describe('GET /places/:id', () => {
-    it('User de Sydney pidiendo place de otra ciudad sin sharing → 403', async () => {
+    it('MANAGER de Sydney pidiendo place de otra ciudad sin sharing → 403', async () => {
       const placeSyd = await store.seedPlace({ city: 'Sydney', name: 'S' });
       const placeMel = await store.seedPlace({ city: 'Melbourne', name: 'M' });
-      const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeSyd.id });
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeSyd.id });
 
       const res = await request(http)
         .get(`/places/${placeMel.id}`)
-        .set(asUser(staff.id));
+        .set(asUser(mgr.id));
       expect(res.status).toBe(403);
     });
 
-    it('User de Sydney pidiendo place de same-city → 200', async () => {
+    it('MANAGER de Sydney pidiendo place de same-city → 200', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeA.id });
+
+      const res = await request(http)
+        .get(`/places/${placeB.id}`)
+        .set(asUser(mgr.id));
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBe(placeB.id);
+    });
+
+    it('STAFF pidiendo otro place de su misma ciudad → 403 (solo su propio local)', async () => {
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
       const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
       const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
@@ -105,8 +147,18 @@ describe('Place + PlaceSettings (e2e)', () => {
       const res = await request(http)
         .get(`/places/${placeB.id}`)
         .set(asUser(staff.id));
+      expect(res.status).toBe(403);
+    });
+
+    it('STAFF pidiendo su propio place → 200', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
+
+      const res = await request(http)
+        .get(`/places/${placeA.id}`)
+        .set(asUser(staff.id));
       expect(res.status).toBe(200);
-      expect(res.body.id).toBe(placeB.id);
+      expect(res.body.id).toBe(placeA.id);
     });
   });
 
@@ -120,12 +172,13 @@ describe('Place + PlaceSettings (e2e)', () => {
       // others not visible — different city
       await store.seedPlace({ city: 'Melbourne', name: 'PG-X' });
       await store.seedPlace({ city: 'Melbourne', name: 'PG-Y' });
-      const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
+      // MANAGER sees the whole city directory (STAFF would see only its own).
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeA.id });
 
       const res = await request(http)
         .get('/places')
         .query({ page: 1, limit: 10 })
-        .set(asUser(staff.id));
+        .set(asUser(mgr.id));
       expect(res.status).toBe(200);
       expect(res.body).toHaveProperty('items');
       expect(res.body).toHaveProperty('total');
