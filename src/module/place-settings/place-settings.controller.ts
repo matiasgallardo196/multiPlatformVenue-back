@@ -41,6 +41,18 @@ export class PlaceSettingsController {
     return this.settingsService.updateSettings(placeId, dto, userId);
   }
 
+  /**
+   * Incoming person-share offers for a venue (venues that offered to share
+   * their persons with this place), each flagged accepted/pending.
+   */
+  @Roles(UserRole.HEAD_MANAGER)
+  @Get(':id/settings/incoming-shares')
+  getIncomingShares(@Param('id') placeId: string, @Req() req: any) {
+    const userId = (req.user as any)?.userId;
+    if (!userId) throw new Error('User ID not found in request');
+    return this.settingsService.getIncomingPersonShareOffers(placeId, userId);
+  }
+
   // NOTE: GET /places/available-for-ban now lives in PlaceController,
   // declared before its `:id` route, so the literal segment is not
   // captured by the param. Keeping it here too would be dead code shadowed

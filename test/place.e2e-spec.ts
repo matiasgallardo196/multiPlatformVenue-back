@@ -354,6 +354,59 @@ describe('Place + PlaceSettings (e2e)', () => {
     });
   });
 
+  describe('GET /places/:id/settings/incoming-shares', () => {
+    it('lista ofertas entrantes con flag accepted (pending + accepted)', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A offers' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B offers' });
+      const placeMe = await store.seedPlace({ city: 'Melbourne', name: 'Me offers' });
+      // A and B both offer to share persons with Me.
+      await store.seedPlaceSettings({
+        placeId: placeA.id,
+        sharePersons: true,
+        sharePersonsWithPlaceIds: [placeMe.id],
+      });
+      await store.seedPlaceSettings({
+        placeId: placeB.id,
+        sharePersons: true,
+        sharePersonsWithPlaceIds: [placeMe.id],
+      });
+      // Me has accepted A but not B yet.
+      await store.seedPlaceSettings({
+        placeId: placeMe.id,
+        acceptPersonsFromPlaceIds: [placeA.id],
+      });
+      const hmMe = await store.seedUser({
+        role: UserRole.HEAD_MANAGER,
+        placeId: placeMe.id,
+      });
+
+      const res = await request(http)
+        .get(`/places/${placeMe.id}/settings/incoming-shares`)
+        .set(asUser(hmMe.id))
+        .expect(200);
+
+      const byId: Record<string, any> = {};
+      for (const o of res.body) byId[o.sourcePlaceId] = o;
+      expect(byId[placeA.id].accepted).toBe(true);
+      expect(byId[placeB.id].accepted).toBe(false);
+      expect(byId[placeB.id].sourcePlaceName).toBe('B offers');
+    });
+
+    it('HEAD_MANAGER de otro venue → 403', async () => {
+      const placeMe = await store.seedPlace({ city: 'Sydney', name: 'Me' });
+      const placeOther = await store.seedPlace({ city: 'Sydney', name: 'Other' });
+      const hmOther = await store.seedUser({
+        role: UserRole.HEAD_MANAGER,
+        placeId: placeOther.id,
+      });
+
+      await request(http)
+        .get(`/places/${placeMe.id}/settings/incoming-shares`)
+        .set(asUser(hmOther.id))
+        .expect(403);
+    });
+  });
+
   describe('GET /places/available-for-ban', () => {
     it('devuelve own place + venues que aceptan bans del user', async () => {
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });

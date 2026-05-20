@@ -141,6 +141,44 @@ export class PlaceSettingsService {
   }
 
   /**
+   * List the person-share offers directed at `placeId` — every venue that
+   * has this place in its sharePersonsWithPlaceIds — flagged with whether
+   * this place has already accepted them (acceptPersonsFromPlaceIds).
+   * Drives the "incoming share offers" UI in venue settings.
+   */
+  async getIncomingPersonShareOffers(
+    placeId: string,
+    userId: string,
+  ): Promise<
+    Array<{ sourcePlaceId: string; sourcePlaceName: string | null; accepted: boolean }>
+  > {
+    const user = await this.userService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    if (!isAdmin(user.role)) {
+      if (user.role !== UserRole.HEAD_MANAGER || user.placeId !== placeId) {
+        throw new ForbiddenException('You can only view offers for your own venue');
+      }
+    }
+
+    const offers = await this.settingsRepository.find({
+      where: { sharePersons: true },
+      relations: ['place'],
+    });
+
+    const ownSettings = await this.settingsRepository.findOne({ where: { placeId } });
+    const accepted = new Set(ownSettings?.acceptPersonsFromPlaceIds || []);
+
+    return offers
+      .filter((s) => (s.sharePersonsWithPlaceIds || []).includes(placeId))
+      .map((s) => ({
+        sourcePlaceId: s.placeId,
+        sourcePlaceName: s.place?.name ?? null,
+        accepted: accepted.has(s.placeId),
+      }));
+  }
+
+  /**
    * Update settings for a place
    */
   async updateSettings(
