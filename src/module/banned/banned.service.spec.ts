@@ -70,14 +70,15 @@ describe('BannedService - addViolation', () => {
     await expect(service.addViolation('ban1', 'uX')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('should increment violations and append date for manager within same city', async () => {
+  it('should increment violations and append date for manager of the ban own local', async () => {
     const now = new Date('2024-01-01T00:00:00Z');
     jest.useFakeTimers().setSystemTime(now);
 
     userService.findById.mockResolvedValue({
       id: 'm1',
       role: UserRole.MANAGER,
-      place: { city: 'FooCity' },
+      placeId: 'p1',
+      place: { id: 'p1', city: 'FooCity' },
     });
 
     const banned: Partial<Banned> = {

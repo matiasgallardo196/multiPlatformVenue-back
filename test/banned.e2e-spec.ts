@@ -723,27 +723,17 @@ describe('Banned (e2e)', () => {
   });
 
   // -------------------------------------------------------------------------
-  // GET /banneds/:id  (city-scope on detail)
+  // Detail methods — own local + shared, NOT city-wide
   // -------------------------------------------------------------------------
-  describe('GET /banneds/:id', () => {
-    it('STAFF of A (Sydney) trying to read ban of C (Melbourne) → 403 or 404', async () => {
+  describe('GET /banneds/:id (detail access = own + shared)', () => {
+    it('STAFF of A (Sydney) reading a ban of C (Melbourne) → 403/404', async () => {
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
       const placeC = await store.seedPlace({ city: 'Melbourne', name: 'C' });
-      const staff = await store.seedUser({
-        role: UserRole.STAFF,
-        placeId: placeA.id,
-      });
-      const creatorC = await store.seedUser({
-        role: UserRole.MANAGER,
-        placeId: placeC.id,
-      });
+      const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
+      const creatorC = await store.seedUser({ role: UserRole.MANAGER, placeId: placeC.id });
 
       const person = await store.seedPerson();
-      await store.seedPersonAccess({
-        personId: person.id,
-        placeId: placeC.id,
-        grantedByUserId: creatorC.id,
-      });
+      await store.seedPersonAccess({ personId: person.id, placeId: placeC.id, grantedByUserId: creatorC.id });
       const ban = await store.seedBan({
         personId: person.id,
         placeIds: [placeC.id],
@@ -751,11 +741,92 @@ describe('Banned (e2e)', () => {
         createdByUserId: creatorC.id,
       });
 
-      const res = await request(http)
-        .get(`/banneds/${ban.id}`)
-        .set(asUser(staff.id));
-
+      const res = await request(http).get(`/banneds/${ban.id}`).set(asUser(staff.id));
       expect([403, 404]).toContain(res.status);
+    });
+
+    it('STAFF of A reading a ban of same-city Place B (no sharing) → 403', async () => {
+      // Same city is NOT enough — the ban must touch the user's own local.
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
+      const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
+      const creatorB = await store.seedUser({ role: UserRole.MANAGER, placeId: placeB.id });
+
+      const person = await store.seedPerson();
+      await store.seedPersonAccess({ personId: person.id, placeId: placeB.id, grantedByUserId: creatorB.id });
+      const ban = await store.seedBan({
+        personId: person.id,
+        placeIds: [placeB.id],
+        status: BannedPlaceStatus.APPROVED,
+        createdByUserId: creatorB.id,
+      });
+
+      const res = await request(http).get(`/banneds/${ban.id}`).set(asUser(staff.id));
+      expect(res.status).toBe(403);
+    });
+
+    it('STAFF of A reading a ban shared into A → 200', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
+      const staff = await store.seedUser({ role: UserRole.STAFF, placeId: placeA.id });
+      const creatorB = await store.seedUser({ role: UserRole.MANAGER, placeId: placeB.id });
+
+      const person = await store.seedPerson();
+      await store.seedPersonAccess({ personId: person.id, placeId: placeB.id, grantedByUserId: creatorB.id });
+      const ban = await store.seedBan({
+        personId: person.id,
+        placeIds: [placeB.id, placeA.id],
+        status: BannedPlaceStatus.APPROVED,
+        createdByUserId: creatorB.id,
+      });
+
+      await request(http).get(`/banneds/${ban.id}`).set(asUser(staff.id)).expect(200);
+    });
+  });
+
+  describe('GET /banneds/person/:id/active (isPersonBanned = own + shared)', () => {
+    it('MANAGER of A: person banned only at same-city B → isBanned false', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeA.id });
+      const creatorB = await store.seedUser({ role: UserRole.MANAGER, placeId: placeB.id });
+
+      const person = await store.seedPerson();
+      await store.seedPersonAccess({ personId: person.id, placeId: placeB.id, grantedByUserId: creatorB.id });
+      await store.seedBan({
+        personId: person.id,
+        placeIds: [placeB.id],
+        status: BannedPlaceStatus.APPROVED,
+        createdByUserId: creatorB.id,
+      });
+
+      const res = await request(http)
+        .get(`/banneds/person/${person.id}/active`)
+        .set(asUser(mgr.id))
+        .expect(200);
+      expect(res.body.isBanned).toBe(false);
+      expect(res.body.activeCount).toBe(0);
+    });
+
+    it('MANAGER of A: person banned at A → isBanned true', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const mgr = await store.seedUser({ role: UserRole.MANAGER, placeId: placeA.id });
+
+      const person = await store.seedPerson();
+      await store.seedPersonAccess({ personId: person.id, placeId: placeA.id, grantedByUserId: mgr.id });
+      await store.seedBan({
+        personId: person.id,
+        placeIds: [placeA.id],
+        status: BannedPlaceStatus.APPROVED,
+        createdByUserId: mgr.id,
+      });
+
+      const res = await request(http)
+        .get(`/banneds/person/${person.id}/active`)
+        .set(asUser(mgr.id))
+        .expect(200);
+      expect(res.body.isBanned).toBe(true);
+      expect(res.body.activeCount).toBeGreaterThanOrEqual(1);
     });
   });
 });

@@ -60,6 +60,23 @@ export class BannedService {
     private readonly tenantScopeService: TenantScopeService,
   ) {}
 
+  /**
+   * Whether a non-admin user may access a ban. A ban is accessible when it
+   * touches the user's own local — i.e. it has a BannedPlace for
+   * user.placeId (their own bans, or bans another venue shared in). Bans are
+   * NOT visible city-wide. ADMIN can access everything.
+   *
+   * The ban must be loaded with its `bannedPlaces` relation.
+   */
+  private userCanAccessBan(
+    banned: { bannedPlaces?: Array<{ placeId: string }> },
+    user: { role: UserRole; placeId?: string | null },
+  ): boolean {
+    if (isAdmin(user.role)) return true;
+    if (!user.placeId) return false;
+    return !!banned.bannedPlaces?.some((bp) => bp.placeId === user.placeId);
+  }
+
   // isActive se expone desde la entidad con @Expose, no se persiste
 
   private computeHowLong(
@@ -690,14 +707,9 @@ export class BannedService {
     });
     if (!banned) throw new NotFoundException('Ban not found');
 
-    // Si es manager/head-manager (no ADMIN), validar que tenga acceso por su place/city
-    if (!isAdmin(user.role) && user.place?.city) {
-      const hasAccess = banned.bannedPlaces?.some(
-        (bp) => bp.place?.city === user.place?.city,
-      );
-      if (!hasAccess) {
-        throw new ForbiddenException('You do not have access to this ban');
-      }
+    // Manager/head-manager (no ADMIN): the ban must touch their own local.
+    if (!this.userCanAccessBan(banned, user)) {
+      throw new ForbiddenException('You do not have access to this ban');
     }
 
     // Incrementar contador y registrar fecha actual
@@ -724,18 +736,13 @@ export class BannedService {
       throw new NotFoundException('User not found');
     }
 
-    // ADMIN puede acceder a todos los bans
-    // Otros roles: validar que el ban pertenece a su city
+    // ADMIN puede acceder a todos los bans.
+    // Otros roles: el ban debe tocar su propio local (propios + compartidos).
     if (!isAdmin(user.role)) {
-      if (!user.place?.city) {
+      if (!user.placeId) {
         throw new ForbiddenException('User must have a place assigned');
       }
-
-      // Verificar que al menos un place del ban pertenece a la city del usuario
-      const hasAccess = banned.bannedPlaces?.some(
-        (bp) => bp.place?.city === user.place?.city,
-      );
-      if (!hasAccess) {
+      if (!this.userCanAccessBan(banned, user)) {
         throw new ForbiddenException('You do not have access to this ban');
       }
     }
@@ -1728,17 +1735,13 @@ export class BannedService {
       throw new NotFoundException('Ban not found');
     }
 
-    // Validar acceso según rol (ADMIN puede acceder a todos)
+    // Validar acceso según rol (ADMIN puede acceder a todos).
+    // Otros roles: el ban debe tocar su propio local.
     if (!isAdmin(user.role)) {
-      if (!user.place?.city) {
+      if (!user.placeId) {
         throw new ForbiddenException('User must have a place assigned');
       }
-
-      // Verificar que al menos un place del ban pertenece a la city del usuario
-      const hasAccess = banned.bannedPlaces?.some(
-        (bp) => bp.place?.city === user.place?.city,
-      );
-      if (!hasAccess) {
+      if (!this.userCanAccessBan(banned, user)) {
         throw new ForbiddenException('You do not have access to this ban');
       }
     }
@@ -1768,8 +1771,8 @@ export class BannedService {
       return list;
     }
 
-    // Otros roles: filtrar por city y mostrar bans que tienen al menos un place en su city
-    if (!user.place?.city) {
+    // Otros roles: solo bans que tocan su propio local (propios + compartidos).
+    if (!user.placeId) {
       return [];
     }
 
@@ -1783,20 +1786,16 @@ export class BannedService {
       .orderBy('banned.startingDate', 'DESC')
       .getMany();
 
-    // Filtrar bans que tienen al menos un place en la city del usuario
-    // Y filtrar los bannedPlaces para mostrar solo los de su city
+    // Mostrar solo bans que tienen un BannedPlace para el local del usuario,
+    // y recortar los bannedPlaces a su propio local (vista aislada).
     return list
-      .filter((ban) => {
-        // Verificar si el ban tiene al menos un place en la city del usuario
-        return ban.bannedPlaces?.some(
-          (bp) => bp.place?.city === user.place?.city,
-        );
-      })
+      .filter((ban) =>
+        ban.bannedPlaces?.some((bp) => bp.placeId === user.placeId),
+      )
       .map((ban) => {
-        // Filtrar bannedPlaces para mostrar solo los de la city del usuario
         // Modificar el objeto existente para preservar el getter isActive
         ban.bannedPlaces = ban.bannedPlaces?.filter(
-          (bp) => bp.place?.city === user.place?.city,
+          (bp) => bp.placeId === user.placeId,
         ) || [];
         return ban;
       });
@@ -1835,11 +1834,12 @@ export class BannedService {
       order: { startingDate: 'DESC' },
     });
 
-    // Filter bans based on user access (ADMIN sees all, others see only their city)
+    // Filter bans based on user access (ADMIN sees all, others see only bans
+    // that touch their own local — own + shared, NOT city-wide).
     const accessibleBans = isAdmin(user.role)
       ? allBans
-      : allBans.filter((ban) => 
-          ban.bannedPlaces?.some((bp) => bp.place?.city === user.place?.city)
+      : allBans.filter((ban) =>
+          ban.bannedPlaces?.some((bp) => bp.placeId === user.placeId),
         );
 
     // Contar baneos activos y expirados
@@ -1861,8 +1861,8 @@ export class BannedService {
     for (const ban of accessibleBans) {
       if (ban.bannedPlaces) {
         for (const bannedPlace of ban.bannedPlaces) {
-          // Only include places the user has access to
-          const hasAccess = isAdmin(user.role) || bannedPlace.place?.city === user.place?.city;
+          // Only include the user's own local (ADMIN sees every place)
+          const hasAccess = isAdmin(user.role) || bannedPlace.placeId === user.placeId;
           if (bannedPlace.status === BannedPlaceStatus.APPROVED && hasAccess) {
             const placeId = bannedPlace.placeId;
             const placeName = bannedPlace.place?.name || placeId;
@@ -1926,20 +1926,19 @@ export class BannedService {
       return { personId, isBanned: activeCount > 0, activeCount };
     }
 
-    // Non-ADMIN: count only bans in their city
-    if (!user.place?.city) {
+    // Non-ADMIN: count only bans that touch their own local (own + shared).
+    if (!user.placeId) {
       return { personId, isBanned: false, activeCount: 0 };
     }
 
     const activeBans = await this.bannedRepository
       .createQueryBuilder('banned')
       .leftJoin('banned.bannedPlaces', 'bp')
-      .leftJoin('bp.place', 'place')
       .where('banned.personId = :personId', { personId })
       .andWhere('banned.startingDate <= :now', { now })
       .andWhere('(banned.endingDate IS NULL OR banned.endingDate >= :now)', { now })
       .andWhere('bp.status = :approvedStatus', { approvedStatus: BannedPlaceStatus.APPROVED })
-      .andWhere('place.city = :city', { city: user.place.city })
+      .andWhere('bp.placeId = :placeId', { placeId: user.placeId })
       .getCount();
 
     return { personId, isBanned: activeBans > 0, activeCount: activeBans };
