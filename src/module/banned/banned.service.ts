@@ -253,8 +253,9 @@ export class BannedService {
     if (!user) throw new NotFoundException('User not found');
 
     // Tenant scoping: drop any placeId the caller is not allowed to query.
-    // ADMIN passes through unchanged.
-    const allowedPlaceIds = await this.tenantScopeService.filterToAccessiblePlaces(
+    // Bans are NOT city-wide — the scope is the user's own local plus the
+    // venues that accept bans from it. ADMIN passes through unchanged.
+    const allowedPlaceIds = await this.tenantScopeService.filterToBanTargets(
       user,
       placeIds,
     );
@@ -636,92 +637,39 @@ export class BannedService {
         });
     }
 
-    // STAFF: city-scoped, same as MANAGER/HEAD_MANAGER's default view.
-    // The city is this domain's tenant boundary (see TenantScopeService and
-    // findByPerson/getHistory which all city-scope), so STAFF must see every
-    // approved ban in their city — not only their own place. The query param
-    // is ignored for STAFF so they cannot pivot to an arbitrary place.
-    if (user.role === UserRole.STAFF) {
-      if (!user.place?.city) {
-        return [];
-      }
-
-      const queryBuilder = this.bannedRepository
-        .createQueryBuilder('banned')
-        .leftJoinAndSelect('banned.person', 'person')
-        .leftJoinAndSelect('banned.bannedPlaces', 'bannedPlaces')
-        .leftJoinAndSelect('bannedPlaces.place', 'place')
-        .leftJoinAndSelect('banned.createdBy', 'createdBy')
-        .innerJoin(
-          'banned.bannedPlaces',
-          'filterBp',
-          'filterBp.status = :approvedStatus',
-          { approvedStatus: BannedPlaceStatus.APPROVED },
-        )
-        .innerJoin('filterBp.place', 'filterPlace', 'filterPlace.city = :city', {
-          city: user.place.city,
-        });
-
-      applyMotiveFilter(queryBuilder);
-      applySorting(queryBuilder, sortBy);
-
-      return queryBuilder.getMany();
-    }
-
-    // MANAGER / HEAD_MANAGER: can use placeId from query, or filter by city if not provided
-    if (!user.place?.city) {
+    // STAFF / MANAGER / HEAD_MANAGER: own local + bans shared into it.
+    //
+    // A ban becomes visible to a local when it has an APPROVED BannedPlace
+    // row for that local. That row is created either by the local's own
+    // managers or when another venue shares the ban in (the source venue
+    // listing this local, and this local having accepted via
+    // acceptBansFromPlaceIds, then a HEAD_MANAGER approving). Therefore
+    // filtering by the user's own placeId already yields exactly "my bans
+    // + bans other venues shared with me" — NOT every ban in the city.
+    //
+    // The placeId query param is ignored for non-admin so a user cannot
+    // pivot to a local they do not belong to.
+    if (!user.placeId) {
       return [];
     }
 
-    // If placeId from query, filter using a separate join so all bannedPlaces are still loaded
-    if (placeId) {
-      const queryBuilder = this.bannedRepository
-        .createQueryBuilder('banned')
-        .leftJoinAndSelect('banned.person', 'person')
-        .leftJoinAndSelect('banned.bannedPlaces', 'bannedPlaces')
-        .leftJoinAndSelect('bannedPlaces.place', 'place')
-        .leftJoinAndSelect('banned.createdBy', 'createdBy')
-        .innerJoin(
-          'banned.bannedPlaces',
-          'filterBp',
-          'filterBp.placeId = :placeId AND filterBp.status = :approvedStatus',
-          { placeId, approvedStatus: BannedPlaceStatus.APPROVED },
-        );
-
-      applyMotiveFilter(queryBuilder);
-      applySorting(queryBuilder, sortBy);
-
-      return queryBuilder.getMany();
-    }
-
-    // Without placeId: filter by city (original logic)
     const queryBuilder = this.bannedRepository
       .createQueryBuilder('banned')
       .leftJoinAndSelect('banned.person', 'person')
       .leftJoinAndSelect('banned.bannedPlaces', 'bannedPlaces')
       .leftJoinAndSelect('bannedPlaces.place', 'place')
       .leftJoinAndSelect('banned.createdBy', 'createdBy')
-      .where('place.city = :city', { city: user.place.city })
-      .andWhere('bannedPlaces.status = :approvedStatus', {
-        approvedStatus: BannedPlaceStatus.APPROVED,
-      });
-    
+      .innerJoin(
+        'banned.bannedPlaces',
+        'filterBp',
+        'filterBp.placeId = :ownPlaceId AND filterBp.status = :approvedStatus',
+        { ownPlaceId: user.placeId, approvedStatus: BannedPlaceStatus.APPROVED },
+      );
+
     applyMotiveFilter(queryBuilder);
     applySorting(queryBuilder, sortBy);
-    
-    return queryBuilder.getMany()
-      .then((bans) => {
-        // Filter to ensure all places in that city are approved
-        return bans.filter((ban) => {
-          const placesInCity = ban.bannedPlaces?.filter(
-            (bp) => bp.place?.city === user.place?.city,
-          ) || [];
-          if (placesInCity.length === 0) return false;
-          return placesInCity.every(
-            (bp) => bp.status === BannedPlaceStatus.APPROVED,
-          );
-        });
-      });
+
+    return queryBuilder.getMany();
   }
 
   async addViolation(bannedId: string, userId: string): Promise<Banned> {

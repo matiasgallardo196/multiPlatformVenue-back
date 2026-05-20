@@ -42,6 +42,8 @@ describe('BannedService — multi-tenant isolation', () => {
   let userService: { findById: jest.Mock };
   let tenantScope: {
     filterToAccessiblePlaces: jest.Mock;
+    filterToBanTargets: jest.Mock;
+    getBanTargetPlaceIds: jest.Mock;
     canAccessPlace: jest.Mock;
     getAccessiblePlaceIds: jest.Mock;
   };
@@ -53,6 +55,8 @@ describe('BannedService — multi-tenant isolation', () => {
     userService = { findById: jest.fn() };
     tenantScope = {
       filterToAccessiblePlaces: jest.fn(),
+      filterToBanTargets: jest.fn(),
+      getBanTargetPlaceIds: jest.fn(),
       canAccessPlace: jest.fn(),
       getAccessiblePlaceIds: jest.fn(),
     };
@@ -84,7 +88,7 @@ describe('BannedService — multi-tenant isolation', () => {
         placeId: 'pA',
       });
       // Manager from pA asking about pA + pB; only pA is allowed.
-      tenantScope.filterToAccessiblePlaces.mockResolvedValue(['pA']);
+      tenantScope.filterToBanTargets.mockResolvedValue(['pA']);
 
       const queriedPlaceIds: string[][] = [];
       bannedPlaceRepo.createQueryBuilder.mockImplementation(() =>
@@ -99,7 +103,7 @@ describe('BannedService — multi-tenant isolation', () => {
 
       await service.checkActiveBansByPersonAndPlaces('person1', ['pA', 'pB'], 'm1');
 
-      expect(tenantScope.filterToAccessiblePlaces).toHaveBeenCalledWith(
+      expect(tenantScope.filterToBanTargets).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'm1' }),
         ['pA', 'pB'],
       );
@@ -114,7 +118,7 @@ describe('BannedService — multi-tenant isolation', () => {
         role: UserRole.MANAGER,
         placeId: 'pA',
       });
-      tenantScope.filterToAccessiblePlaces.mockResolvedValue([]);
+      tenantScope.filterToBanTargets.mockResolvedValue([]);
 
       const result = await service.checkActiveBansByPersonAndPlaces(
         'person1',

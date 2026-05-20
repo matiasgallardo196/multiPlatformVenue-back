@@ -389,12 +389,57 @@ describe('Banned (e2e)', () => {
       expect(placeIds).not.toContain(placeB.id);
     });
 
-    it('MANAGER of A with same-city placeIds → returns same-city results', async () => {
+    it('MANAGER of A: same-city placeId B is dropped WITHOUT ban-sharing consent', async () => {
+      // Bans are not city-wide. Even within the same city, B is excluded
+      // from the check unless B opted in to accept bans from A.
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
       const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
       const mgr = await store.seedUser({
         role: UserRole.MANAGER,
         placeId: placeA.id,
+      });
+
+      const person = await store.seedPerson();
+      await store.seedPersonAccess({
+        personId: person.id,
+        placeId: placeA.id,
+        grantedByUserId: mgr.id,
+      });
+      await store.seedPersonAccess({
+        personId: person.id,
+        placeId: placeB.id,
+        grantedByUserId: mgr.id,
+      });
+      await store.seedBan({
+        personId: person.id,
+        placeIds: [placeA.id, placeB.id],
+        status: BannedPlaceStatus.APPROVED,
+        createdByUserId: mgr.id,
+      });
+
+      const res = await request(http)
+        .post('/banneds/check-active')
+        .set(asUser(mgr.id))
+        .send({ personId: person.id, placeIds: [placeA.id, placeB.id] })
+        .expect(201);
+
+      const placeIds = res.body.activeBans.map((b: any) => b.placeId);
+      expect(placeIds).toContain(placeA.id);
+      expect(placeIds).not.toContain(placeB.id);
+    });
+
+    it('MANAGER of A: B is included once B accepts bans from A', async () => {
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
+      const mgr = await store.seedUser({
+        role: UserRole.MANAGER,
+        placeId: placeA.id,
+      });
+      // B opts in to accept bans from A — the ban-sharing consent.
+      await store.seedPlaceSettings({
+        placeId: placeB.id,
+        acceptExternalBans: true,
+        acceptBansFromPlaceIds: [placeA.id],
       });
 
       const person = await store.seedPerson();
@@ -484,9 +529,9 @@ describe('Banned (e2e)', () => {
   });
 
   // -------------------------------------------------------------------------
-  // GET /banneds  (city-scope)
+  // GET /banneds  (own local + shared, NOT city-wide)
   // -------------------------------------------------------------------------
-  describe('GET /banneds (city-scope)', () => {
+  describe('GET /banneds (own local + shared)', () => {
     it('STAFF of A in Sydney sees bans of A', async () => {
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
       const staff = await store.seedUser({
@@ -520,7 +565,9 @@ describe('Banned (e2e)', () => {
       expect(res.body.some((b: any) => b.id === ban.id)).toBe(true);
     });
 
-    it('STAFF of A sees bans of same-city Place B (same-city)', async () => {
+    it('STAFF of A does NOT see bans of same-city Place B without sharing', async () => {
+      // Bans are NOT city-wide: a ban that only touches Place B is invisible
+      // to Place A even though both are in Sydney.
       const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
       const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
       const staff = await store.seedUser({
@@ -541,6 +588,42 @@ describe('Banned (e2e)', () => {
       const ban = await store.seedBan({
         personId: person.id,
         placeIds: [placeB.id],
+        status: BannedPlaceStatus.APPROVED,
+        createdByUserId: creatorB.id,
+      });
+
+      const res = await request(http)
+        .get('/banneds')
+        .set(asUser(staff.id))
+        .expect(200);
+
+      expect(res.body.some((b: any) => b.id === ban.id)).toBe(false);
+    });
+
+    it('STAFF of A sees a ban shared into A (approved BannedPlace for A)', async () => {
+      // When a ban is shared into Place A, it gets an approved BannedPlace
+      // row for A — so it shows up even though it originated elsewhere.
+      const placeA = await store.seedPlace({ city: 'Sydney', name: 'A' });
+      const placeB = await store.seedPlace({ city: 'Sydney', name: 'B' });
+      const staff = await store.seedUser({
+        role: UserRole.STAFF,
+        placeId: placeA.id,
+      });
+      const creatorB = await store.seedUser({
+        role: UserRole.MANAGER,
+        placeId: placeB.id,
+      });
+
+      const person = await store.seedPerson();
+      await store.seedPersonAccess({
+        personId: person.id,
+        placeId: placeB.id,
+        grantedByUserId: creatorB.id,
+      });
+      // Ban originated at B but was shared into A (BannedPlace for both).
+      const ban = await store.seedBan({
+        personId: person.id,
+        placeIds: [placeB.id, placeA.id],
         status: BannedPlaceStatus.APPROVED,
         createdByUserId: creatorB.id,
       });

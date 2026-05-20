@@ -102,4 +102,39 @@ export class TenantScopeService {
     const set = new Set(accessible);
     return placeIds.filter((id) => set.has(id));
   }
+
+  /**
+   * Places the user may route bans into / query ban state for.
+   *
+   * This is intentionally NARROWER than getAccessiblePlaceIds: bans are
+   * NOT visible city-wide. The scope is the user's own local plus every
+   * venue that has opted in to accept bans from it
+   * (acceptBansFromPlaceIds). `null` means ADMIN (no scoping).
+   */
+  async getBanTargetPlaceIds(user: User): Promise<string[] | null> {
+    if (isAdmin(user.role)) return null;
+    if (!user.placeId) return [];
+    const ownPlaceId = user.placeId;
+    const set = new Set<string>([ownPlaceId]);
+
+    const accepting = await this.settingsRepository
+      .createQueryBuilder('s')
+      .where('s.acceptExternalBans = true')
+      .andWhere(':ownPlaceId = ANY(s.acceptBansFromPlaceIds)', { ownPlaceId })
+      .getMany();
+    for (const s of accepting) set.add(s.placeId);
+
+    return Array.from(set);
+  }
+
+  /**
+   * Subset of `placeIds` the user may query ban state for.
+   * For ADMIN returns the input untouched.
+   */
+  async filterToBanTargets(user: User, placeIds: string[]): Promise<string[]> {
+    const allowed = await this.getBanTargetPlaceIds(user);
+    if (allowed === null) return [...placeIds];
+    const set = new Set(allowed);
+    return placeIds.filter((id) => set.has(id));
+  }
 }
