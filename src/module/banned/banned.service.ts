@@ -636,9 +636,13 @@ export class BannedService {
         });
     }
 
-    // STAFF: force filter by their placeId (ignores query param for security)
+    // STAFF: city-scoped, same as MANAGER/HEAD_MANAGER's default view.
+    // The city is this domain's tenant boundary (see TenantScopeService and
+    // findByPerson/getHistory which all city-scope), so STAFF must see every
+    // approved ban in their city — not only their own place. The query param
+    // is ignored for STAFF so they cannot pivot to an arbitrary place.
     if (user.role === UserRole.STAFF) {
-      if (!user.placeId) {
+      if (!user.place?.city) {
         return [];
       }
 
@@ -651,9 +655,12 @@ export class BannedService {
         .innerJoin(
           'banned.bannedPlaces',
           'filterBp',
-          'filterBp.placeId = :staffPlaceId AND filterBp.status = :approvedStatus',
-          { staffPlaceId: user.placeId, approvedStatus: BannedPlaceStatus.APPROVED },
-        );
+          'filterBp.status = :approvedStatus',
+          { approvedStatus: BannedPlaceStatus.APPROVED },
+        )
+        .innerJoin('filterBp.place', 'filterPlace', 'filterPlace.city = :city', {
+          city: user.place.city,
+        });
 
       applyMotiveFilter(queryBuilder);
       applySorting(queryBuilder, sortBy);
