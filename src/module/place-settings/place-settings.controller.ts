@@ -41,13 +41,10 @@ export class PlaceSettingsController {
     return this.settingsService.updateSettings(placeId, dto, userId);
   }
 
-  @Roles(UserRole.MANAGER)
-  @Get('available-for-ban')
-  getAvailableVenuesForBan(@Req() req: any) {
-    const userId = (req.user as any)?.userId;
-    if (!userId) throw new Error('User ID not found in request');
-    return this.settingsService.getAvailableVenuesForBan(userId);
-  }
+  // NOTE: GET /places/available-for-ban now lives in PlaceController,
+  // declared before its `:id` route, so the literal segment is not
+  // captured by the param. Keeping it here too would be dead code shadowed
+  // by PlaceController's `:id` depending on module load order.
 
   /**
    * Accept an inbound person share from a source place. The source must

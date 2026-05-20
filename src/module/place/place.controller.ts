@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator';
 import { PlaceService } from './place.service';
+import { PlaceSettingsService } from '../place-settings/place-settings.service';
 import { CreatePlaceDto } from './dto/create-place.dto';
 import { UpdatePlaceDto } from './dto/update-place.dto';
 import { UserRole } from '../user/user.entity';
@@ -21,7 +22,25 @@ import { RolesGuard } from '../auth/roles.guard';
 @Controller('places')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlaceController {
-  constructor(private readonly placeService: PlaceService) {}
+  constructor(
+    private readonly placeService: PlaceService,
+    private readonly placeSettingsService: PlaceSettingsService,
+  ) {}
+
+  // NOTE: this literal route MUST be declared before `@Get(':id')` so the
+  // path segment "available-for-ban" is not captured by the :id param.
+  // It lives here (rather than PlaceSettingsController) because route
+  // matching across controllers depends on module import order, which is
+  // fragile; within one controller, declaration order is deterministic.
+  @Roles(UserRole.MANAGER)
+  @Get('available-for-ban')
+  getAvailableVenuesForBan(@Req() req: any) {
+    const userId = (req.user as any)?.userId;
+    if (!userId) {
+      throw new Error('User ID not found in request');
+    }
+    return this.placeSettingsService.getAvailableVenuesForBan(userId);
+  }
 
   @Roles(UserRole.ADMIN)
   @Post()
