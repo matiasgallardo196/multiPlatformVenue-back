@@ -1,10 +1,12 @@
 import { Controller, Get, UseGuards, Req, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Person } from 'src/shared/entities/person.entity';
 import { Place } from 'src/shared/entities/place.entity';
 import { Banned } from 'src/shared/entities/banned.entity';
 import { BannedPlace, BannedPlaceStatus } from 'src/shared/entities/bannedPlace.entity';
+import { PersonPlaceAccess } from 'src/shared/entities/personPlaceAccess.entity';
+import { PlaceSettings } from 'src/shared/entities/placeSettings.entity';
 import { User, UserRole } from '../user/user.entity';
 import { UserService } from '../user/user.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -20,9 +22,60 @@ export class DashboardController {
     @InjectRepository(Place) private readonly placeRepo: Repository<Place>,
     @InjectRepository(Banned) private readonly bannedRepo: Repository<Banned>,
     @InjectRepository(BannedPlace) private readonly bannedPlaceRepo: Repository<BannedPlace>,
+    @InjectRepository(PersonPlaceAccess) private readonly personPlaceAccessRepo: Repository<PersonPlaceAccess>,
+    @InjectRepository(PlaceSettings) private readonly placeSettingsRepo: Repository<PlaceSettings>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     private readonly userService: UserService,
   ) {}
+
+  /**
+   * Counts the persons the given user is allowed to see in /persons.
+   *
+   * IMPORTANT: this must mirror person.service.getAccessiblePersonIds so
+   * the dashboard total matches what the user actually sees in the list:
+   *  - ADMIN: every person in the system.
+   *  - others without placeId: 0.
+   *  - others: distinct personIds in PersonPlaceAccess scoped to (own
+   *    placeId) + (places that offered to share with us AND we accepted
+   *    via acceptPersonsFromPlaceIds — bidirectional consent).
+   *
+   * We deliberately do NOT use TenantScopeService here. That helper
+   * includes same-city peers (the natural place-level tenant boundary),
+   * but persons follow a stricter access model than bans/places.
+   */
+  private async countAccessiblePersons(user: User): Promise<number> {
+    if (isAdmin(user.role)) return this.personRepo.count();
+    if (!user.placeId) return 0;
+
+    const accessiblePlaceIds = new Set<string>([user.placeId]);
+
+    // Inbound person shares require bidirectional consent.
+    const ownSettings = await this.placeSettingsRepo.findOne({
+      where: { placeId: user.placeId },
+    });
+    const ownAccepted = new Set(ownSettings?.acceptPersonsFromPlaceIds || []);
+
+    if (ownAccepted.size > 0) {
+      const sources = await this.placeSettingsRepo.find({
+        where: { sharePersons: true },
+      });
+      for (const s of sources) {
+        if (
+          ownAccepted.has(s.placeId) &&
+          (s.sharePersonsWithPlaceIds || []).includes(user.placeId)
+        ) {
+          accessiblePlaceIds.add(s.placeId);
+        }
+      }
+    }
+
+    const raw = await this.personPlaceAccessRepo
+      .createQueryBuilder('a')
+      .select('COUNT(DISTINCT a.personId)', 'count')
+      .where('a.placeId IN (:...ids)', { ids: Array.from(accessiblePlaceIds) })
+      .getRawOne();
+    return parseInt(raw?.count || '0', 10);
+  }
 
   @Roles(UserRole.STAFF)
   @Get('summary')
@@ -44,10 +97,10 @@ export class DashboardController {
         // Sin lugar asignado, solo datos básicos
         // Optimización: ejecutar queries en paralelo
         const [totalPersons, activeBans] = await Promise.all([
-          this.personRepo.count(),
+          this.countAccessiblePersons(user as User),
           this.getActiveBansCount(user),
         ]);
-        
+
         return {
           totals: {
             totalPersons,
@@ -58,13 +111,13 @@ export class DashboardController {
 
       // Optimización: ejecutar todas las queries en paralelo
       const [place, placeStats, contactInfo, totalPersons, activeBans] = await Promise.all([
-        this.placeRepo.findOne({ 
+        this.placeRepo.findOne({
           where: { id: user.placeId },
           select: ['id', 'name'], // Solo campos necesarios
         }),
         this.getPlaceStats(user.placeId),
         this.getContactInfoForPlace(user.placeId),
-        this.personRepo.count(), // TODO: filtrar por place si es necesario
+        this.countAccessiblePersons(user as User),
         this.getActiveBansCount(user),
       ]);
 
@@ -83,7 +136,7 @@ export class DashboardController {
     // Datos base para todos los roles
     const baseStats = {
       totals: {
-        totalPersons: await this.personRepo.count(),
+        totalPersons: await this.countAccessiblePersons(user as User),
         activeBans: await this.getActiveBansCount(user),
       },
     };
@@ -119,7 +172,7 @@ export class DashboardController {
         // Sin lugar asignado, solo datos básicos
         // Optimización: ejecutar queries en paralelo
         const [totalPersons, activeBans] = await Promise.all([
-          this.personRepo.count(),
+          this.countAccessiblePersons(user as User),
           this.getActiveBansCount(user),
         ]);
         return {
@@ -139,16 +192,16 @@ export class DashboardController {
         recentActivity,
         usersUnderManagement, // Solo se usa si es HEAD_MANAGER
       ] = await Promise.all([
-        this.placeRepo.findOne({ 
+        this.placeRepo.findOne({
           where: { id: user.placeId },
           select: ['id', 'name'], // Solo campos necesarios
         }),
-        this.personRepo.count(),
+        this.countAccessiblePersons(user as User),
         this.getActiveBansCount(user),
         this.getPlaceStats(user.placeId),
         this.getRecentActivity(user.placeId),
         // Para HEAD_MANAGER, obtener usuarios; para MANAGER, retornar array vacío
-        user.role === UserRole.HEAD_MANAGER 
+        user.role === UserRole.HEAD_MANAGER
           ? this.getUsersForPlace(user.placeId)
           : Promise.resolve([]),
       ]);

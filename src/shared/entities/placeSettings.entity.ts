@@ -33,6 +33,13 @@ export class PlaceSettings {
   @Column({ type: 'uuid', array: true, default: [] })
   sharePersonsWithPlaceIds: string[];
 
+  // Inbound consent — which source venues this place has accepted as
+  // sharing their persons with us. A share is honored at read time only
+  // when the source lists us in sharePersonsWithPlaceIds AND we list the
+  // source here. This breaks the previous one-sided model.
+  @Column({ type: 'uuid', array: true, default: [] })
+  acceptPersonsFromPlaceIds: string[];
+
   @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 }

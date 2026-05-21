@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './db/database.module';
@@ -14,6 +14,7 @@ import { DashboardModule } from './module/dashboard/dashboard.module';
 import { PlaceSettingsModule } from './module/place-settings/place-settings.module';
 import { JwtAuthGuard } from './module/auth/jwt-auth.guard';
 import { RolesGuard } from './module/auth/roles.guard';
+import { UserThrottlerGuard } from './shared/guards/user-throttler.guard';
 import { THROTTLE_TTL, THROTTLE_LIMIT } from './config/env.loader';
 
 @Module({
@@ -38,7 +39,7 @@ import { THROTTLE_TTL, THROTTLE_LIMIT } from './config/env.loader';
     AppService,
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: UserThrottlerGuard,
     },
     {
       provide: APP_GUARD,

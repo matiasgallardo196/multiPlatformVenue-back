@@ -5,12 +5,13 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Place } from 'src/shared/entities/place.entity';
 import { CreatePlaceDto } from './dto/create-place.dto';
 import { UpdatePlaceDto } from './dto/update-place.dto';
 import { UserService } from '../user/user.service';
 import { UserRole } from '../user/user.entity';
+import { TenantScopeService } from '../../shared/services/tenant-scope.service';
 
 @Injectable()
 export class PlaceService {
@@ -18,6 +19,7 @@ export class PlaceService {
     @InjectRepository(Place)
     private readonly placeRepository: Repository<Place>,
     private readonly userService: UserService,
+    private readonly tenantScopeService: TenantScopeService,
   ) {}
 
   async create(data: CreatePlaceDto): Promise<Place> {
@@ -25,19 +27,47 @@ export class PlaceService {
     return this.placeRepository.save(place);
   }
 
-  async findAllSimple(): Promise<Place[]> {
+  async findAllSimple(userId: string): Promise<Place[]> {
+    const user = await this.userService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    const accessibleIds = await this.tenantScopeService.getAccessiblePlaceIds(user);
+
+    if (accessibleIds === null) {
+      // ADMIN: full access
+      return this.placeRepository.find({
+        relations: ['bannedPlaces'],
+        order: { name: 'ASC' },
+      });
+    }
+    if (accessibleIds.length === 0) return [];
+
     return this.placeRepository.find({
+      where: { id: In(accessibleIds) },
       relations: ['bannedPlaces'],
       order: { name: 'ASC' },
     });
   }
 
   async findAll(
+    userId: string,
     options?: { page?: number; limit?: number; search?: string },
   ): Promise<{ items: Place[]; total: number; page: number; limit: number; hasNext: boolean }> {
+    const user = await this.userService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    const accessibleIds = await this.tenantScopeService.getAccessiblePlaceIds(user);
+
     const qb = this.placeRepository
       .createQueryBuilder('place')
       .leftJoinAndSelect('place.bannedPlaces', 'bannedPlaces');
+
+    if (accessibleIds !== null) {
+      if (accessibleIds.length === 0) {
+        return { items: [], total: 0, page: 1, limit: options?.limit || 20, hasNext: false };
+      }
+      qb.andWhere('place.id IN (:...accessibleIds)', { accessibleIds });
+    }
 
     // Filtro de búsqueda por nombre o ciudad
     if (options?.search && options.search.trim()) {
@@ -59,7 +89,15 @@ export class PlaceService {
     return { items, total, page, limit, hasNext };
   }
 
-  async findOne(id: string): Promise<Place> {
+  async findOne(id: string, userId: string): Promise<Place> {
+    const user = await this.userService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    const allowed = await this.tenantScopeService.canAccessPlace(user, id);
+    if (!allowed) {
+      throw new ForbiddenException('You do not have access to this place');
+    }
+
     const place = await this.placeRepository.findOne({
       where: { id },
       relations: ['bannedPlaces'],
@@ -69,13 +107,17 @@ export class PlaceService {
   }
 
   async update(id: string, data: UpdatePlaceDto, userId: string): Promise<Place> {
-    const place = await this.findOne(id);
-    
     // Obtener usuario para validar permisos
     const user = await this.userService.findById(userId);
     if (!user) {
       throw new NotFoundException('User not found');
     }
+
+    const place = await this.placeRepository.findOne({
+      where: { id },
+      relations: ['bannedPlaces'],
+    });
+    if (!place) throw new NotFoundException('Place not found');
 
     // HEAD_MANAGER solo puede modificar placeEmail de su propio place
     if (user.role === UserRole.HEAD_MANAGER) {
