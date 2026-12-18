@@ -27,7 +27,21 @@ CORS_ORIGIN=http://localhost:3000
 # Server
 PORT=3001
 NODE_ENV=development
+
+# Barring notices (n8n)
+BAN_NOTICE_WEBHOOK_URL=https://n8n.example.com/webhook/banNotice
+BAN_NOTICE_DOWNLOAD_URL=https://n8n.example.com/webhook/banNoticeDownload
+BAN_NOTICE_SECRET=secreto_compartido_con_n8n
+BACKEND_PUBLIC_URL=https://api.example.com
 ```
+
+## Barring notices (n8n + Google Drive)
+
+- `BAN_NOTICE_WEBHOOK_URL`: n8n recibe los eventos `ban.created` / `ban.approved`, genera el notice en Drive y manda el mail.
+- `BACKEND_PUBLIC_URL`: URL pública de este back. Se envía a n8n como `noticeCallbackUrl` para que devuelva el ID del documento (`PATCH /banneds/:id/notice`).
+- `BAN_NOTICE_DOWNLOAD_URL`: webhook de n8n que recibe `{ fileId }` y devuelve el PDF. Lo usa `GET /banneds/:id/notice`.
+- `BAN_NOTICE_SECRET`: secreto compartido con n8n, enviado en el header `x-ban-notice-secret` en ambos sentidos. Tiene que ser el mismo en n8n.
+- Antes de desplegar en producción correr `src/db/migrations/009-add-ban-notice.sql`.
 
 ## Obtener Variables de Supabase
 

@@ -33,6 +33,12 @@ export const CORS_ORIGIN = process.env.CORS_ORIGIN;
 
 // Webhooks
 export const BAN_NOTICE_WEBHOOK_URL = process.env.BAN_NOTICE_WEBHOOK_URL;
+// Webhook de n8n que devuelve el PDF de un barring notice a partir del ID del archivo en Drive
+export const BAN_NOTICE_DOWNLOAD_URL = process.env.BAN_NOTICE_DOWNLOAD_URL;
+// Secreto compartido con n8n (header x-ban-notice-secret) en ambos sentidos
+export const BAN_NOTICE_SECRET = process.env.BAN_NOTICE_SECRET;
+// URL pública de este back, para que n8n sepa a dónde devolver el ID del notice
+export const BACKEND_PUBLIC_URL = process.env.BACKEND_PUBLIC_URL;
 
 // Rate Limiting (Throttler)
 export const THROTTLE_TTL = parseInt(process.env.THROTTLE_TTL || '60000', 10); // milliseconds (default: 60 seconds)

@@ -10,6 +10,9 @@ import { PersonPlaceAccess } from 'src/shared/entities/personPlaceAccess.entity'
 import { PlaceSettings } from 'src/shared/entities/placeSettings.entity';
 import { BannedService } from './banned.service';
 import { BannedController } from './banned.controller';
+import { BanNoticeService } from './ban-notice.service';
+import { BanNoticeController } from './ban-notice.controller';
+import { BanNoticeSecretGuard } from './ban-notice-secret.guard';
 import { UserModule } from '../user/user.module';
 
 @Module({
@@ -18,8 +21,8 @@ import { UserModule } from '../user/user.module';
     TypeOrmModule.forFeature([Banned, Person, BannedPlace, Place, BannedHistory, PersonPlaceAccess, PlaceSettings]),
     UserModule,
   ],
-  providers: [BannedService],
-  controllers: [BannedController],
+  providers: [BannedService, BanNoticeService, BanNoticeSecretGuard],
+  controllers: [BannedController, BanNoticeController],
 })
 export class BannedModule {}
 
