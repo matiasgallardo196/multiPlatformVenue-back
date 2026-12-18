@@ -21,7 +21,10 @@ import { config } from 'dotenv';
 import { DataSource } from 'typeorm';
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
-config({ path: `.env.${NODE_ENV}` });
+const ENV_FILE = `.env.${NODE_ENV}`;
+// override: el archivo del entorno manda sobre lo que haya exportado la terminal,
+// así la base y la carpeta siempre salen del mismo archivo.
+const envFromFile = config({ path: ENV_FILE, override: true }).parsed ?? {};
 
 /** Carpeta "barring" de producción: solo se permite con --confirm-production. */
 const PROD_FOLDER_ID = '1Czt38U571-dPxySF_TYH8ZXWMPwZ9pNQ';
@@ -66,10 +69,27 @@ function parseArgs(argv: string[]): Args {
   return args;
 }
 
+/** Exige que la variable esté definida en el archivo del entorno (no solo en la terminal). */
 function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Falta la variable ${name} en .env.${NODE_ENV}`);
+  const value = envFromFile[name];
+  if (!value) throw new Error(`Falta la variable ${name} en ${ENV_FILE}`);
   return value;
+}
+
+function validateResponse(result: BackfillResponse, dryRun: boolean): BackfillResponse {
+  const okFileId =
+    typeof result?.fileId === 'string' && result.fileId.length > 0;
+  if (typeof result?.fileName !== 'string' || !result.fileName) {
+    throw new Error(`Respuesta de n8n inválida: ${JSON.stringify(result)}`);
+  }
+  if (dryRun) {
+    if (!okFileId && result.wouldCreate !== true) {
+      throw new Error(`Respuesta de n8n inválida: ${JSON.stringify(result)}`);
+    }
+  } else if (!okFileId || typeof result.created !== 'boolean') {
+    throw new Error(`Respuesta de n8n inválida: ${JSON.stringify(result)}`);
+  }
+  return result;
 }
 
 function dbHost(url: string): string {
@@ -116,7 +136,15 @@ async function main() {
   const folderId = requireEnv('BAN_NOTICE_DRIVE_FOLDER_ID');
 
   const isProdFolder = folderId === PROD_FOLDER_ID;
-  if ((isProdFolder || NODE_ENV === 'production') && !args.confirmProduction) {
+  // La carpeta tiene que corresponder al entorno: evita guardar en una base
+  // IDs de archivos de la carpeta del otro entorno.
+  if (isProdFolder !== (NODE_ENV === 'production')) {
+    throw new Error(
+      `La carpeta de Drive (${isProdFolder ? 'producción' : 'no producción'}) no ` +
+        `corresponde a NODE_ENV=${NODE_ENV}. Revisá ${ENV_FILE}.`,
+    );
+  }
+  if (isProdFolder && !args.confirmProduction) {
     throw new Error(
       'Esto apunta a PRODUCCIÓN (carpeta "barring" o NODE_ENV=production). ' +
         'Si es intencional, agregá --confirm-production.',
@@ -125,7 +153,7 @@ async function main() {
 
   console.log('──────── Backfill de barring notices ────────');
   console.log(`Modo:          ${args.apply ? 'APLICAR' : 'SIMULACIÓN (sin cambios)'}`);
-  console.log(`Entorno:       ${NODE_ENV}`);
+  console.log(`Entorno:       ${NODE_ENV} (${ENV_FILE})`);
   console.log(`Base de datos: ${dbHost(databaseUrl)}`);
   console.log(`Carpeta Drive: ${folderId}${isProdFolder ? ' (PRODUCCIÓN)' : ''}`);
   if (args.limit) console.log(`Límite:        ${args.limit}`);
@@ -149,12 +177,19 @@ async function main() {
 
     console.log(`Bans aprobados sin notice: ${bans.length}\n`);
 
-    const totals = { linked: 0, created: 0, wouldLink: 0, wouldCreate: 0, errors: 0 };
+    const totals = {
+      linked: 0,
+      created: 0,
+      skipped: 0,
+      wouldLink: 0,
+      wouldCreate: 0,
+      errors: 0,
+    };
 
     for (const [i, ban] of bans.entries()) {
       const label = `[${i + 1}/${bans.length}] #${ban.incidentNumber} ${ban.name} ${ban.lastName}`;
       try {
-        const result = await callBackfill(backfillUrl, secret, {
+        const raw = await callBackfill(backfillUrl, secret, {
           dryRun: !args.apply,
           driveFolderId: folderId,
           ban: {
@@ -166,6 +201,7 @@ async function main() {
           },
           person: { name: ban.name, lastName: ban.lastName, gender: ban.gender },
         });
+        const result = validateResponse(raw, !args.apply);
 
         if (!args.apply) {
           if (result.fileId) {
@@ -178,20 +214,30 @@ async function main() {
           continue;
         }
 
-        if (!result.fileId) throw new Error('n8n no devolvió fileId');
-
+        // Se vuelve a exigir que siga sin notice y aprobado al momento de escribir
         const [, affected] = (await ds.query(
-          `UPDATE "banned" SET "noticeFileId" = $1, "noticeGeneratedAt" = now()
-            WHERE "id" = $2 AND "noticeFileId" IS NULL`,
+          `UPDATE "banned" b SET "noticeFileId" = $1, "noticeGeneratedAt" = now()
+            WHERE b."id" = $2 AND b."noticeFileId" IS NULL
+              AND EXISTS (SELECT 1 FROM "BannedPlaces" bp
+                           WHERE bp."bannedId" = b.id AND bp.status = 'approved')`,
           [result.fileId, ban.id],
         )) as [unknown[], number];
 
-        if (result.created) totals.created++;
-        else totals.linked++;
-        console.log(
-          `${label} → ${result.created ? 'generado' : 'vinculado'} ${result.fileId}` +
-            (affected ? '' : ' (ya tenía notice, no se cambió)'),
-        );
+        if (!affected) {
+          totals.skipped++;
+          console.warn(
+            `${label} → OMITIDO: ya tenía notice o dejó de estar aprobado.` +
+              (result.created
+                ? ` Se generó ${result.fileId} y quedó sin vincular (revisar en Drive).`
+                : ''),
+          );
+        } else {
+          if (result.created) totals.created++;
+          else totals.linked++;
+          console.log(
+            `${label} → ${result.created ? 'generado' : 'vinculado'} ${result.fileId}`,
+          );
+        }
 
         // Respetar las cuotas de las APIs de Google
         if (result.created) await sleep(1500);
@@ -205,6 +251,7 @@ async function main() {
     if (args.apply) {
       console.log(`Generados:  ${totals.created}`);
       console.log(`Vinculados: ${totals.linked}`);
+      console.log(`Omitidos:   ${totals.skipped}`);
     } else {
       console.log(`Generaría:  ${totals.wouldCreate}`);
       console.log(`Vincularía: ${totals.wouldLink}`);
