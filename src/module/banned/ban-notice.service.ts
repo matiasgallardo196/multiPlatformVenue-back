@@ -96,8 +96,12 @@ export class BanNoticeService {
           },
         ),
       );
+      const buffer = Buffer.from(response.data ?? []);
+      if (buffer.length === 0) {
+        throw new Error('n8n returned an empty file');
+      }
       return {
-        buffer: Buffer.from(response.data),
+        buffer,
         fileName: this.buildFileName(banned),
       };
     } catch (error: any) {

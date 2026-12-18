@@ -116,6 +116,15 @@ describe('BanNoticeService', () => {
       expect(file.fileName).toBe('Barring Notice - Adam Love - 42.pdf');
     });
 
+    it('502 si n8n devuelve un archivo vacío', async () => {
+      bannedService.findOne.mockResolvedValue(banned);
+      httpService.post.mockReturnValue(of({ data: Buffer.alloc(0) }));
+
+      await expect(service.downloadNotice('ban1', 'u1')).rejects.toBeInstanceOf(
+        BadGatewayException,
+      );
+    });
+
     it('502 si n8n falla', async () => {
       bannedService.findOne.mockResolvedValue(banned);
       httpService.post.mockReturnValue(throwError(() => new Error('timeout')));
