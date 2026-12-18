@@ -69,6 +69,14 @@ export class Banned {
   @Column({ type: 'boolean', nullable: false, default: false })
   requiresApproval: boolean;
 
+  // Barring notice generado por n8n (Google Doc en Drive). Se guarda el ID del
+  // archivo, no el link: la descarga se hace siempre a través del back.
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  noticeFileId: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  noticeGeneratedAt: Date | null;
+
   @Expose()
   get isActive(): boolean {
     if (!this.startingDate) return false;

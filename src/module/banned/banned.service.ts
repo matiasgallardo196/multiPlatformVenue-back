@@ -30,7 +30,10 @@ import { UserService } from '../user/user.service';
 import { BulkApproveDto } from './dto/bulk-approve.dto';
 import { UserRole } from '../user/user.entity';
 import { lastValueFrom } from 'rxjs';
-import { BAN_NOTICE_WEBHOOK_URL } from '../../config/env.loader';
+import {
+  BAN_NOTICE_WEBHOOK_URL,
+  BACKEND_PUBLIC_URL,
+} from '../../config/env.loader';
 import { hasRoleOrAbove, isAdmin } from '../auth/role-utils';
 import { BannedSortOption, getSortOptionOrDefault } from './banned-sort.enum';
 
@@ -140,6 +143,7 @@ export class BannedService {
         isActive: banned.isActive,
         violationsCount: banned.violationsCount,
         violationDates,
+        noticeFileId: banned.noticeFileId ?? null,
       },
       person: banned.person
         ? {
@@ -211,6 +215,10 @@ export class BannedService {
         occurredAt: new Date().toISOString(),
         ...context,
         ...payload,
+        // n8n devuelve acá el ID del barring notice que genera (ver BanNoticeController)
+        noticeCallbackUrl: BACKEND_PUBLIC_URL
+          ? `${BACKEND_PUBLIC_URL.replace(/\/+$/, '')}/banneds/${bannedId}/notice`
+          : null,
       };
 
       await lastValueFrom(
