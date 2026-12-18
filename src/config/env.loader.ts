@@ -39,6 +39,9 @@ export const BAN_NOTICE_DOWNLOAD_URL = process.env.BAN_NOTICE_DOWNLOAD_URL;
 export const BAN_NOTICE_SECRET = process.env.BAN_NOTICE_SECRET;
 // URL pública de este back, para que n8n sepa a dónde devolver el ID del notice
 export const BACKEND_PUBLIC_URL = process.env.BACKEND_PUBLIC_URL;
+// Carpeta de Drive donde n8n guarda los notices. Separa dev de prod (el Drive es compartido).
+// Si no se define, n8n usa la carpeta de producción ("barring").
+export const BAN_NOTICE_DRIVE_FOLDER_ID = process.env.BAN_NOTICE_DRIVE_FOLDER_ID;
 
 // Rate Limiting (Throttler)
 export const THROTTLE_TTL = parseInt(process.env.THROTTLE_TTL || '60000', 10); // milliseconds (default: 60 seconds)

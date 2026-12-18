@@ -33,6 +33,8 @@ BAN_NOTICE_WEBHOOK_URL=https://n8n.example.com/webhook/banNotice
 BAN_NOTICE_DOWNLOAD_URL=https://n8n.example.com/webhook/banNoticeDownload
 BAN_NOTICE_SECRET=secreto_compartido_con_n8n
 BACKEND_PUBLIC_URL=https://api.example.com
+BAN_NOTICE_DRIVE_FOLDER_ID=id_de_la_carpeta_de_drive_del_entorno
+BAN_NOTICE_BACKFILL_URL=https://n8n.example.com/webhook/banNoticeBackfill
 ```
 
 ## Barring notices (n8n + Google Drive)
@@ -42,6 +44,22 @@ BACKEND_PUBLIC_URL=https://api.example.com
 - `BAN_NOTICE_DOWNLOAD_URL`: webhook de n8n que recibe `{ fileId }` y devuelve el PDF. Lo usa `GET /banneds/:id/notice`.
 - `BAN_NOTICE_SECRET`: secreto compartido con n8n, enviado en el header `x-ban-notice-secret` en ambos sentidos. Tiene que ser el mismo en n8n.
 - Antes de desplegar en producción correr `src/db/migrations/009-add-ban-notice.sql`.
+- `BAN_NOTICE_DRIVE_FOLDER_ID`: carpeta de Drive donde n8n guarda los notices. **El Drive es compartido entre entornos**: dev usa `barring-dev` (`1t_--6zPO6bOITjtpXW8Q8b8YHJNBlcwT`) y prod `barring` (`1Czt38U571-dPxySF_TYH8ZXWMPwZ9pNQ`). Si no se define, n8n usa la de producción.
+- `BAN_NOTICE_BACKFILL_URL`: webhook de n8n que usa el script de backfill.
+
+### Backfill de notices de bans existentes
+
+Genera (sin mandar mail) o vincula el notice de cada ban aprobado que no lo tiene. Busca primero en la carpeta del entorno por nombre (`Barring Notice- Nombre Apellido- dd-MM-yyyy`).
+
+```bash
+npm run backfill:ban-notices                       # simulación, no cambia nada
+npm run backfill:ban-notices -- --apply --limit 5  # aplica a 5 bans
+npm run backfill:ban-notices -- --apply            # aplica a todos
+# Producción (exige confirmación explícita):
+NODE_ENV=production npm run backfill:ban-notices -- --apply --confirm-production
+```
+
+Se niega a correr sin `BAN_NOTICE_DRIVE_FOLDER_ID`, y si apunta a la carpeta de producción exige `--confirm-production`.
 
 ## Obtener Variables de Supabase
 

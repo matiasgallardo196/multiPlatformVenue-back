@@ -33,6 +33,7 @@ import { lastValueFrom } from 'rxjs';
 import {
   BAN_NOTICE_WEBHOOK_URL,
   BACKEND_PUBLIC_URL,
+  BAN_NOTICE_DRIVE_FOLDER_ID,
 } from '../../config/env.loader';
 import { hasRoleOrAbove, isAdmin } from '../auth/role-utils';
 import { BannedSortOption, getSortOptionOrDefault } from './banned-sort.enum';
@@ -219,6 +220,7 @@ export class BannedService {
         noticeCallbackUrl: BACKEND_PUBLIC_URL
           ? `${BACKEND_PUBLIC_URL.replace(/\/+$/, '')}/banneds/${bannedId}/notice`
           : null,
+        driveFolderId: BAN_NOTICE_DRIVE_FOLDER_ID ?? null,
       };
 
       await lastValueFrom(
