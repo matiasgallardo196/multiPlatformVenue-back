@@ -22,12 +22,12 @@ import { BannedService } from './banned.service';
 
 describe('BanNoticeService', () => {
   let service: BanNoticeService;
-  let bannedRepo: { update: jest.Mock; findOne: jest.Mock };
+  let bannedRepo: { query: jest.Mock; findOne: jest.Mock; metadata: { tablePath: string } };
   let bannedService: { findOne: jest.Mock };
   let httpService: { post: jest.Mock };
 
   beforeEach(async () => {
-    bannedRepo = { update: jest.fn(), findOne: jest.fn() };
+    bannedRepo = { query: jest.fn(), findOne: jest.fn(), metadata: { tablePath: 'banned' } };
     bannedService = { findOne: jest.fn() };
     httpService = { post: jest.fn() };
 
@@ -45,19 +45,19 @@ describe('BanNoticeService', () => {
 
   describe('attachNotice', () => {
     it('guarda el fileId cuando el ban todavía no tiene notice', async () => {
-      bannedRepo.update.mockResolvedValue({ affected: 1 });
+      bannedRepo.query.mockResolvedValue([[], 1]);
 
       const result = await service.attachNotice('ban1', 'file-123');
 
       expect(result).toEqual({ attached: true, noticeFileId: 'file-123' });
-      const [where, values] = bannedRepo.update.mock.calls[0];
-      expect(where.id).toBe('ban1');
-      expect(values.noticeFileId).toBe('file-123');
-      expect(values.noticeGeneratedAt).toBeInstanceOf(Date);
+      const [sql, params] = bannedRepo.query.mock.calls[0];
+      expect(sql).toContain('UPDATE "banned"');
+      expect(sql).toContain('"noticeFileId" IS NULL');
+      expect(params).toEqual(['file-123', 'ban1']);
     });
 
     it('no pisa un notice existente', async () => {
-      bannedRepo.update.mockResolvedValue({ affected: 0 });
+      bannedRepo.query.mockResolvedValue([[], 0]);
       bannedRepo.findOne.mockResolvedValue({ id: 'ban1', noticeFileId: 'file-old' });
 
       const result = await service.attachNotice('ban1', 'file-new');
@@ -66,7 +66,7 @@ describe('BanNoticeService', () => {
     });
 
     it('404 si el ban no existe', async () => {
-      bannedRepo.update.mockResolvedValue({ affected: 0 });
+      bannedRepo.query.mockResolvedValue([[], 0]);
       bannedRepo.findOne.mockResolvedValue(null);
 
       await expect(service.attachNotice('nope', 'f')).rejects.toBeInstanceOf(

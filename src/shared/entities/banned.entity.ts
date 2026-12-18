@@ -71,10 +71,12 @@ export class Banned {
 
   // Barring notice generado por n8n (Google Doc en Drive). Se guarda el ID del
   // archivo, no el link: la descarga se hace siempre a través del back.
-  @Column({ type: 'varchar', length: 255, nullable: true })
+  // update: false -> los save() normales (update, addViolation...) nunca pisan
+  // estos campos; solo los escribe BanNoticeService.attachNotice con SQL directo.
+  @Column({ type: 'varchar', length: 255, nullable: true, update: false })
   noticeFileId: string | null;
 
-  @Column({ type: 'timestamptz', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true, update: false })
   noticeGeneratedAt: Date | null;
 
   @Expose()

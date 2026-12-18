@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { lastValueFrom } from 'rxjs';
 import { Banned } from 'src/shared/entities/banned.entity';
 import { BannedService } from './banned.service';
@@ -46,12 +46,16 @@ export class BanNoticeService {
     bannedId: string,
     fileId: string,
   ): Promise<{ attached: boolean; noticeFileId: string }> {
-    const result = await this.bannedRepository.update(
-      { id: bannedId, noticeFileId: IsNull() },
-      { noticeFileId: fileId, noticeGeneratedAt: new Date() },
-    );
+    // SQL directo: las columnas son update:false para que ningún save() las pise.
+    // La condición IS NULL hace que solo se guarde el primer notice.
+    const table = this.bannedRepository.metadata.tablePath;
+    const [, affected] = (await this.bannedRepository.query(
+      `UPDATE "${table}" SET "noticeFileId" = $1, "noticeGeneratedAt" = now()
+       WHERE "id" = $2 AND "noticeFileId" IS NULL`,
+      [fileId, bannedId],
+    )) as [unknown[], number];
 
-    if (result.affected) {
+    if (affected) {
       return { attached: true, noticeFileId: fileId };
     }
 
