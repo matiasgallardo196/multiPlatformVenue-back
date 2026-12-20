@@ -144,8 +144,9 @@ export class PersonService {
 
   private async getAccessiblePersonIds(userId: string): Promise<string[] | null> {
     const user = await this.userService.findById(userId);
-    if (!user) return null;
+    if (!user) return [];
 
+    // null = sin límite, reservado para ADMIN
     if (isAdmin(user.role)) {
       return null;
     }
@@ -185,10 +186,6 @@ export class PersonService {
 
   /** Personas que el usuario puede ver, con lo mínimo para buscarlas por nombre. */
   async findSearchable(userId: string): Promise<Person[]> {
-    // getAccessiblePersonIds usa null para "todas": sin usuario no hay acceso
-    const user = await this.userService.findByIdForAuth(userId);
-    if (!user) throw new NotFoundException('User not found');
-
     const accessibleIds = await this.getAccessiblePersonIds(userId);
     if (accessibleIds?.length === 0) return [];
 

@@ -207,6 +207,10 @@ describe('/agent', () => {
     await get('/agent/persons/search', '1').expect(400);
   });
 
+  it('un usuario inexistente no accede a ninguna persona', async () => {
+    await expect(personService.findSearchable('borrado')).resolves.toEqual([]);
+  });
+
   describe('notice', () => {
     it('devuelve el PDF pidiéndolo como el usuario vinculado', async () => {
       notices.downloadNotice.mockResolvedValue({ buffer: Buffer.from('%PDF'), fileName: 'n.pdf' });

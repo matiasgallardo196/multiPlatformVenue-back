@@ -138,7 +138,7 @@ export class AgentService {
 
   private banStatus(ban: Banned): AgentBanStatus {
     const now = new Date();
-    if (ban.endingDate && ban.endingDate < now) return 'expired';
+    if (ban.endingDate && ban.endingDate <= now) return 'expired';
 
     const has = (status: BannedPlaceStatus) =>
       ban.bannedPlaces?.some((bp) => bp.status === status);

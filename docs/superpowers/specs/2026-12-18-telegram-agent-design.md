@@ -134,7 +134,7 @@ Un workflow principal "Telegram agent" (exportado como JSON al repo, en `n8n/tel
 1. **Telegram Trigger** (mensajes y `callback_query`).
 2. **Router** (Switch, sin IA):
    - `/start` o contacto → rama de vinculación (5.2).
-   - `callback_query` con `confirm:<draftId>` / `cancel:<draftId>` → llama al endpoint correspondiente con el `from.id` del callback, edita el mensaje con el resultado. Verifica que el usuario que toca el botón sea el mismo que creó el borrador (el back también lo valida).
+   - `callback_query` con `confirm:<draftId>:<version>` / `cancel:<draftId>` → llama al endpoint correspondiente con el `from.id` del callback, edita el mensaje con el resultado. Verifica que el usuario que toca el botón sea el mismo que creó el borrador (el back también lo valida).
    - Mensaje de usuario no vinculado → fin sin respuesta (o el aviso único).
    - Resto → rama del agente.
 3. **Pre-proceso:** audio/voz → descargar archivo → OpenAI transcripción → texto. Foto:
@@ -154,6 +154,8 @@ Credenciales nuevas en n8n: Telegram Bot (token de BotFather), OpenAI API, "Agen
 - Solo un borrador `open` por usuario; crear uno nuevo cancela el anterior.
 - El **resumen** lo arma el back (texto determinista con todos los campos que se van a guardar, incluidos número de incidente, fechas, locales y persona con foto), no el modelo. Eso es lo que el usuario confirma.
 - Si la persona ya tiene un ban activo en alguno de los locales elegidos, `BannedService.create` hoy saltea esos locales sin avisar. El resumen hace el mismo chequeo y lo muestra ("En X ya tiene ban activo, no se agrega"), para que lo confirmado coincida con lo guardado. (Decisión del constructor.)
+- Además, `create` hoy rechaza **todo** el pedido (no saltea) en dos casos: un ADMIN que elige un local donde ya hay un ban activo, y los demás roles si el ban activo es en su propio local. En esos casos el resumen explica por qué no se puede crear y no ofrece el botón Confirmar.
+- Cada cambio del borrador incrementa su `version`. El botón lleva `confirm:<draftId>:<version>` y el back rechaza la confirmación si la versión ya no es la actual, para que nunca se cree un ban distinto del resumen que se vio.
 - `confirm` vuelve a validar todo (DTO completo, permisos, que el borrador sea del usuario, que no esté vencido) antes de crear. Si falla (p. ej. número de incidente duplicado), devuelve el error en texto y el borrador sigue abierto para corregir.
 - Borradores vencidos se marcan `expired` de forma perezosa al leerlos (no hace falta cron).
 - Fotos subidas a un borrador que se cancela o vence quedan en Cloudinary sin uso; se acepta por ahora.
