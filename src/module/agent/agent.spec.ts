@@ -204,6 +204,10 @@ describe('/agent', () => {
   it('busca aproximado y exige un texto', async () => {
     const { body } = await get('/agent/persons/search?q=jhon%20smth', '1').expect(200);
     expect(body.results[0]).toMatchObject({ id: JOHN, match: 'similar' });
+    // Sin estado: el bot no puede adelantarlo antes de confirmar quién es
+    expect(Object.keys(body.results[0]).sort()).toEqual(
+      ['fullName', 'id', 'match', 'nickname', 'photoUrl'],
+    );
     await get('/agent/persons/search', '1').expect(400);
   });
 
