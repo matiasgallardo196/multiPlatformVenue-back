@@ -34,9 +34,11 @@ export interface AgentPersonResult {
   nickname: string | null;
   photoUrl: string | null;
   match: NameMatch;
-  activeBan: boolean;
-  activeBans: { id: string; until: string | null; places: (string | null)[] }[];
-  pendingBan: boolean;
+  // Solo en coincidencias exactas: si el nombre es apenas parecido, primero hay
+  // que confirmar quién es y recién después informar sus bans
+  activeBan?: boolean;
+  activeBans?: { id: string; until: string | null; places: (string | null)[] }[];
+  pendingBan?: boolean;
 }
 
 /**
@@ -72,17 +74,22 @@ export class AgentService {
 
     const results = await Promise.all(
       matches.slice(0, MAX_RESULTS).map(async ({ person, match }) => {
+        const result = {
+          id: person.id,
+          fullName: [person.name, person.lastName].filter(Boolean).join(' '),
+          nickname: person.nickname ?? null,
+          photoUrl: this.photoUrl(person.imagenProfileUrl),
+          match,
+        };
+        if (match !== 'exact') return result;
+
         const bans = (
           await this.bannedService.findByPerson(person.id, userId)
         ).map((ban) => this.toAgentBan(ban));
         const active = bans.filter((ban) => ban.status === 'active');
 
         return {
-          id: person.id,
-          fullName: [person.name, person.lastName].filter(Boolean).join(' '),
-          nickname: person.nickname ?? null,
-          photoUrl: this.photoUrl(person.imagenProfileUrl),
-          match,
+          ...result,
           activeBan: active.length > 0,
           activeBans: active.map((ban) => ({
             id: ban.id,
