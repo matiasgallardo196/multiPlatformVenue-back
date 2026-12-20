@@ -216,7 +216,10 @@
           "name": "Agent secret (back) – DEV"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "90daf0b7-4939-5cf3-a57c-d9a13a89bb0a",
@@ -246,7 +249,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "bb071e88-5fc4-52ef-8fd5-4cd6dbb79a67",
@@ -272,7 +278,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "0c170d3e-fe35-541f-897e-9289a37be541",
@@ -319,7 +328,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "2517fe90-862f-5c74-a79d-9509c8c0b75a",
@@ -359,7 +371,10 @@
           "name": "Agent secret (back) – DEV"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "d9be87d0-3a07-57ac-a022-c46a9f714715",
@@ -453,7 +468,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "f35ff84e-de92-5ba3-b32a-800e2435a0e9",
@@ -513,7 +531,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "3893c8a5-2fa1-533e-a883-b112f3ad02da",
@@ -724,7 +745,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "1fcf8f5b-673d-5604-bd7d-00f2c138bdb2",
@@ -750,7 +774,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "de986225-6bfe-59e4-826a-f3e16a9f2769",
@@ -789,7 +816,10 @@
           "name": "Telegram – DEV"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "dd755a8e-8bde-5ac9-8c4e-7034c9dedf5e",
@@ -861,7 +891,10 @@
           "name": "Agent secret (back) – DEV"
         }
       },
-      "onError": "continueErrorOutput"
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "c21b296f-1c56-5aeb-a89b-2fb20bbf0139",
@@ -886,7 +919,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "284fd4bc-65f3-5971-9f9a-3e5a7c900c07",
@@ -912,7 +948,10 @@
           "id": null,
           "name": "Telegram – DEV"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     }
   ],
   "connections": {
