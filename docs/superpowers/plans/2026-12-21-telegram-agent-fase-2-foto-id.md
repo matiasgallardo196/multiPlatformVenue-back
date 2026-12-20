@@ -46,24 +46,24 @@
 - Produce: el nodo `Parse ID` devuelve `{ found: boolean, chatInput: string, reply: string }`. Con `found: true`, `chatInput` es el texto que recibe el `Agent`; con `found: false`, `reply` es el mensaje al usuario.
 
 - [ ] **Paso 1: prueba del Code node `Parse ID`.** Script de node que carga el código del nodo y verifica:
-  - `{"isId":true,"firstName":"Raymond","lastName":"Binge"}` + pie vacío → `found: true`, `chatInput` contiene `Raymond Binge` y no contiene otros campos.
+  - `{"isId":true,"givenNames":"Raymond","lastName":"Binge"}` + pie vacío → `found: true`, `chatInput` contiene `Raymond Binge` y no contiene otros campos.
   - Igual con pie `send me the notice` → `chatInput` contiene el pie.
   - `{"isId":false}` → `found: false`, `reply` menciona que no es un ID y que no reconoce caras.
-  - `{"isId":true,"firstName":"","lastName":"Binge"}` → `found: false`, `reply` pide una foto más clara o escribir el nombre.
+  - `{"isId":true,"givenNames":"","lastName":"Binge"}` → `found: false`, `reply` pide una foto más clara o escribir el nombre.
   - Texto no JSON o JSON dentro de ```json … ``` → lo parsea si es válido; si no, `found: false` con el `reply` de foto ilegible.
 - [ ] **Paso 2: correr la prueba y ver que falla** (el nodo todavía no existe). `node test_parse_id.js` → error.
 - [ ] **Paso 3: cambios en el workflow.**
   - `Is text?` se reemplaza por un switch `Message kind` con salidas `text` (hay `message.text`), `photo` (hay `message.photo`, o `message.document.mime_type` empieza con `image/`) y fallback `other`.
   - `text` → `Typing` + `Agent`, como hoy.
-  - `photo` → `Typing` → `Download photo` (Telegram `file/get`, `download: true`, `fileId` = último elemento de `message.photo` o `message.document.file_id`; 3 reintentos como los demás nodos de Telegram) → `Read ID` (OpenAI, imagen → analizar, binario de entrada, `gpt-4.1-mini`, detalle alto; prompt: devolver solo JSON `{"isId":bool,"firstName":string,"lastName":string}` con el primer nombre de pila y el apellido tal como están impresos, sin ningún otro dato) → `Parse ID` → `Name read?` (if `found`) → sí: `Agent`; no: `Photo not usable` (Telegram, texto = `reply`).
-  - `chatInput` del `Parse ID`: `ID photo. Name read from it: "<firstName> <lastName>".` y, si hay pie, ` The user also wrote: "<caption>".`
+  - `photo` → `Typing` → `Download photo` (Telegram `file/get`, `download: true`, `fileId` = último elemento de `message.photo` o `message.document.file_id`; 3 reintentos como los demás nodos de Telegram) → `Prepare image` (Code: foto → data URL) → `Read ID` (HTTP a OpenAI chat completions, `gpt-4.1-mini`, detalle alto; prompt: devolver solo JSON `{"isId":bool,"givenNames":string,"lastName":string}` con los nombres de pila y el apellido tal como están impresos, sin ningún otro dato; `Parse ID` usa el primer nombre de pila) → `Parse ID` → `Name read?` (if `found`) → sí: `Agent`; no: `Photo not usable` (Telegram, texto = `reply`).
+  - `chatInput` del `Parse ID`: `ID photo. Name read from it: "<primer nombre de pila> <lastName>".` y, si hay pie, ` The user also wrote: "<caption>".`
   - `Agent.text` pasa a `{{ $('Telegram Trigger').first().json.message.text || $json.chatInput }}`.
   - `other` → `Only text for now` con el texto `For now I can read text messages and photos of IDs.`
   - Prompt del agente, sección nueva "ID photos": cuando el mensaje dice que un nombre se leyó de una foto de ID, buscar con ese nombre y apellido; la lectura puede tener errores, así que es normal que salgan "similar" y se pregunta como siempre; nunca mencionar ni pedir otros datos del ID.
   - Errores de `Download photo` y `Read ID` van a un mensaje `Couldn't read the photo, please try again or type the name.` (salida de error, como `Get notice` → `Notice error`).
   - `settings.saveDataErrorExecution: "none"`.
 - [ ] **Paso 4: correr la prueba y ver que pasa.** `node test_parse_id.js` → todos OK.
-- [ ] **Paso 5: validar y subir a dev.** `n8n_validate_workflow` sin errores; `python push_agent.py none` (desde el repo del back); `n8n_get_workflow` muestra el workflow activo con los nodos nuevos y las credenciales por nombre.
+- [ ] **Paso 5: validar y subir a dev.** `n8n_validate_workflow` sin errores; subir el JSON al workflow "Telegram agent (dev)" importándolo como explica `n8n/README.md` (o con el script local `push_agent.py`, que no está en el repo: hace un `PUT` por la API de n8n conservando las credenciales y reactiva el workflow); `n8n_get_workflow` muestra el workflow activo con los nodos nuevos y las credenciales por nombre.
 - [ ] **Paso 6: commit.** `git add -- n8n/telegram-agent.json && git commit -m "feat(agent): search persons from an ID photo"`
 
 ### Tarea 2: prueba en Telegram, doc y merge
