@@ -486,7 +486,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
-        "text": "For now I can read text messages and photos of IDs.",
+        "text": "For now I can read text, voice messages and photos of IDs.",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -983,7 +983,7 @@
         200
       ],
       "parameters": {
-        "jsCode": "// Si la búsqueda solo encontró nombres parecidos, el bot siempre pregunta quién es.\n// El modelo a veces sigue y averigua los bans igual: en ese caso se descarta su\n// respuesta, para no informar el ban de otra persona.\nconst { output: agentOutput, intermediateSteps = [] } = $('Agent').first().json;\n// Una foto sin texto es solo una consulta: nunca manda el notice.\nconst message = $('Telegram Trigger').first().json.message;\nconst onlyPhoto = !message.text && !String(message.caption || '').trim();\n// Sin texto del usuario la respuesta va en inglés: si el modelo dijo que lo mandaba,\n// esa frase se cambia por la oferta.\nconst SENDING = /notice|pdf|\\bsen[dt]|sending|attach|here it is|here you go/i;\nconst STATUS = /\\bban|until|active|pending|upcoming|expired/i;\n// Corta una parte donde empieza la afirmación de envío (\"I am sending…\", \"the notice\").\nconst SEND_START = /\\b(?:I|I'm|we|here)\\b[^,;]*?(?:sen[dt]|sending|attach)|\\b(?:the |a |your )?(?:barring )?(?:notice|pdf)\\b/i;\nconst DANGLING = /\\b(?:a|an|the|has|have|with|for|of|to|and|is)$/i;\nconst statusOnly = (sentence) => sentence\n  .split(/\\s*[,;()]\\s*|\\s+(?:and|so)\\s+/)\n  .map((part) => part.replace(/[.!?]+$/, '').trim())\n  .map((part) => {\n    if (!SENDING.test(part)) return part;\n    const cut = part.search(SEND_START);\n    const head = cut > 0 ? part.slice(0, cut).trim() : '';\n    return STATUS.test(head) && !DANGLING.test(head) ? head : '';\n  })\n  .filter(Boolean)\n  .join(', ');\nconst offerOnly = (reply) => reply.split(/(?<=[.!?])\\s+/)\n  .map((s) => {\n    if (!SENDING.test(s)) return s;\n    // Si la frase trae el estado del ban, se queda solo esa parte.\n    const kept = STATUS.test(s) ? statusOnly(s) : '';\n    return kept && STATUS.test(kept) ? `${kept}.` : '';\n  })\n  .filter(Boolean)\n  .concat('I can send you the barring notice if you want.')\n  .join(' ');\nconst output = onlyPhoto && agentOutput.noticeRequested\n  ? { ...agentOutput, reply: offerOnly(agentOutput.reply), noticeRequested: false, noticeBanId: null }\n  : agentOutput;\nconst parse = (step) => {\n  try { return [JSON.parse(step.observation)].flat(); } catch { return []; }\n};\n\nconst first = intermediateSteps[0];\nconst found = first?.action?.tool === 'search_persons'\n  ? parse(first).flatMap((d) => d?.results ?? [])\n  : [];\nif (!found.length || found.some((p) => p.match === 'exact')) {\n  return [{ json: { output, intermediateSteps } }];\n}\n\n// Si solo hubo búsquedas sin coincidencias exactas, la respuesta del modelo no puede\n// tener datos de bans y se conserva, en el idioma del usuario\nconst wentAhead = intermediateSteps.some((s) =>\n  s.action?.tool !== 'search_persons' ||\n  parse(s).some((d) => d?.results?.some((p) => p.match === 'exact')));\nconst names = found.map((p) => p.fullName + (p.nickname ? ` (nickname ${p.nickname})` : ''));\nconst question = names.length === 1\n  ? `I found no exact match. Did you mean ${names[0]}?`\n  : `I found no exact match. Who did you mean?\\n${names.map((n, i) => `${i + 1}. ${n}`).join('\\n')}`;\n\nreturn [{ json: {\n  output: {\n    reply: wentAhead ? question : output.reply,\n    noticeRequested: false,\n    noticeBanId: null,\n    photos: found.filter((p) => p.photoUrl).map((p) => ({ url: p.photoUrl, caption: p.fullName })),\n  },\n  intermediateSteps: [first],\n} }];"
+        "jsCode": "// Si la búsqueda solo encontró nombres parecidos, el bot siempre pregunta quién es.\n// El modelo a veces sigue y averigua los bans igual: en ese caso se descarta su\n// respuesta, para no informar el ban de otra persona.\nconst { output: agentOutput, intermediateSteps = [] } = $('Agent').first().json;\n// Una foto sin texto es solo una consulta: nunca manda el notice.\nconst message = $('Telegram Trigger').first().json.message;\nconst onlyPhoto = !!(message.photo || message.document) && !String(message.caption || '').trim();\n// A un audio se le antepone lo que se entendió, para que el usuario lo vea.\nconst isVoice = !!(message.voice || message.audio);\nconst heard = (reply) => (isVoice ? `🎙️ \"${$('Parse voice').first().json.chatInput}\"\\n\\n${reply}` : reply);\n// Sin texto del usuario la respuesta va en inglés: si el modelo dijo que lo mandaba,\n// esa frase se cambia por la oferta.\nconst SENDING = /notice|pdf|\\bsen[dt]|sending|attach|here it is|here you go/i;\nconst STATUS = /\\bban|until|active|pending|upcoming|expired/i;\n// Corta una parte donde empieza la afirmación de envío (\"I am sending…\", \"the notice\").\nconst SEND_START = /\\b(?:I|I'm|we|here)\\b[^,;]*?(?:sen[dt]|sending|attach)|\\b(?:the |a |your )?(?:barring )?(?:notice|pdf)\\b/i;\nconst DANGLING = /\\b(?:a|an|the|has|have|with|for|of|to|and|is)$/i;\nconst statusOnly = (sentence) => sentence\n  .split(/\\s*[,;()]\\s*|\\s+(?:and|so)\\s+/)\n  .map((part) => part.replace(/[.!?]+$/, '').trim())\n  .map((part) => {\n    if (!SENDING.test(part)) return part;\n    const cut = part.search(SEND_START);\n    const head = cut > 0 ? part.slice(0, cut).trim() : '';\n    return STATUS.test(head) && !DANGLING.test(head) ? head : '';\n  })\n  .filter(Boolean)\n  .join(', ');\nconst offerOnly = (reply) => reply.split(/(?<=[.!?])\\s+/)\n  .map((s) => {\n    if (!SENDING.test(s)) return s;\n    // Si la frase trae el estado del ban, se queda solo esa parte.\n    const kept = STATUS.test(s) ? statusOnly(s) : '';\n    return kept && STATUS.test(kept) ? `${kept}.` : '';\n  })\n  .filter(Boolean)\n  .concat('I can send you the barring notice if you want.')\n  .join(' ');\nconst output = onlyPhoto && agentOutput.noticeRequested\n  ? { ...agentOutput, reply: offerOnly(agentOutput.reply), noticeRequested: false, noticeBanId: null }\n  : agentOutput;\nconst parse = (step) => {\n  try { return [JSON.parse(step.observation)].flat(); } catch { return []; }\n};\n\nconst first = intermediateSteps[0];\nconst found = first?.action?.tool === 'search_persons'\n  ? parse(first).flatMap((d) => d?.results ?? [])\n  : [];\nif (!found.length || found.some((p) => p.match === 'exact')) {\n  return [{ json: { output: { ...output, reply: heard(output.reply) }, intermediateSteps } }];\n}\n\n// Si solo hubo búsquedas sin coincidencias exactas, la respuesta del modelo no puede\n// tener datos de bans y se conserva, en el idioma del usuario\nconst wentAhead = intermediateSteps.some((s) =>\n  s.action?.tool !== 'search_persons' ||\n  parse(s).some((d) => d?.results?.some((p) => p.match === 'exact')));\nconst names = found.map((p) => p.fullName + (p.nickname ? ` (nickname ${p.nickname})` : ''));\nconst question = names.length === 1\n  ? `I found no exact match. Did you mean ${names[0]}?`\n  : `I found no exact match. Who did you mean?\\n${names.map((n, i) => `${i + 1}. ${n}`).join('\\n')}`;\n\nreturn [{ json: {\n  output: {\n    reply: heard(wentAhead ? question : output.reply),\n    noticeRequested: false,\n    noticeBanId: null,\n    photos: found.filter((p) => p.photoUrl).map((p) => ({ url: p.photoUrl, caption: p.fullName })),\n  },\n  intermediateSteps: [first],\n} }];"
       }
     },
     {
@@ -1039,6 +1039,31 @@
               },
               "renameOutput": true,
               "outputKey": "photo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7d8ec93d-8d24-49b2-a77e-1bab9d2de7d2",
+                    "leftValue": "={{ !!($('Telegram Trigger').first().json.message.voice || $('Telegram Trigger').first().json.message.audio) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "voice"
             }
           ]
         },
@@ -1165,7 +1190,7 @@
         },
         "options": {}
       },
-      "name": "Name read?",
+      "name": "Usable input?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
@@ -1179,12 +1204,12 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
-        "text": "={{ $('Parse ID').first().json.reply }}",
+        "text": "={{ $json.reply }}",
         "additionalFields": {
           "appendAttribution": false
         }
       },
-      "name": "Photo not usable",
+      "name": "Input not usable",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
@@ -1220,6 +1245,185 @@
         1060
       ],
       "id": "3bf67f82-9a14-4e69-9d7d-73dbae3e15a2",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f02834a6-b788-40eb-990e-8b9f7e2cf418",
+              "leftValue": "={{ ($('Telegram Trigger').first().json.message.voice || $('Telegram Trigger').first().json.message.audio).duration || 0 }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Voice too long?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1380,
+        1260
+      ],
+      "id": "c17ce073-8ffc-4575-97a2-b0034949c0d4"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "Please keep voice messages under a minute.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Voice too long",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1620,
+        1140
+      ],
+      "id": "5ef0b522-1f7a-4e5d-92e2-0e33272223f6",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ ($('Telegram Trigger').first().json.message.voice || $('Telegram Trigger').first().json.message.audio).file_id }}",
+        "download": true
+      },
+      "name": "Download audio",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1620,
+        1300
+      ],
+      "id": "05339d59-7608-4ac7-b2af-9fd4035db916",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "model",
+              "value": "gpt-4o-mini-transcribe"
+            },
+            {
+              "name": "response_format",
+              "value": "json"
+            },
+            {
+              "name": "prompt",
+              "value": "Venue staff asking whether a person is banned or asking for a barring notice. Includes people's first and last names."
+            }
+          ]
+        },
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "name": "Transcribe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        1300
+      ],
+      "id": "33effc0a-29b7-4f34-98b3-6015783d728c",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "OpenAI – Royal Bans"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Toma la transcripción del audio como si el usuario la hubiera escrito.\nconst text = String($('Transcribe').first().json.text ?? '').replace(/\\s+/g, ' ').trim();\nif (!text) {\n  return [{ json: { found: false, chatInput: '', reply: \"I couldn't understand the audio. Please try again or type it.\" } }];\n}\nreturn [{ json: { found: true, chatInput: text.slice(0, 500), reply: '' } }];\n"
+      },
+      "name": "Parse voice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        1300
+      ],
+      "id": "f7b4003f-5452-461e-b471-139d977616ac"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "I couldn't process that audio. Please try again or type it.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Voice error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2100,
+        1480
+      ],
+      "id": "33511925-3503-4f0c-9eb9-a6d6c6872d4e",
       "credentials": {
         "telegramApi": {
           "id": null,
@@ -1554,6 +1758,13 @@
         ],
         [
           {
+            "node": "Voice too long?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Only text for now",
             "type": "main",
             "index": 0
@@ -1619,14 +1830,84 @@
       "main": [
         [
           {
-            "node": "Name read?",
+            "node": "Usable input?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Name read?": {
+    "Voice too long?": {
+      "main": [
+        [
+          {
+            "node": "Voice too long",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Download audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download audio": {
+      "main": [
+        [
+          {
+            "node": "Transcribe",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe": {
+      "main": [
+        [
+          {
+            "node": "Parse voice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse voice": {
+      "main": [
+        [
+          {
+            "node": "Usable input?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usable input?": {
       "main": [
         [
           {
@@ -1637,7 +1918,7 @@
         ],
         [
           {
-            "node": "Photo not usable",
+            "node": "Input not usable",
             "type": "main",
             "index": 0
           }
