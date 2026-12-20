@@ -22,7 +22,7 @@
 - **El bot muestra lo que entendió:** la respuesta a un audio empieza con `🎙️ "<transcripción>"` en una línea aparte. Si entendió mal un nombre, el usuario lo ve enseguida.
 - **Límite de 60 segundos:** un audio más largo recibe "Please keep voice messages under a minute." y no se transcribe (costo y tiempo de respuesta).
 - **Qué se acepta:** mensajes de voz (`message.voice`) y archivos de audio (`message.audio`). Los videos circulares (`video_note`) siguen con el aviso genérico.
-- **Pista para la transcripción:** se le pasa a OpenAI un `prompt` corto ("Venue staff asking whether a person is banned or asking for a barring notice. Includes people's first and last names.") para que escriba mejor los nombres. No se fija el idioma: se detecta solo y el bot contesta en el idioma del audio.
+- **Sin pista para la transcripción:** se probó pasarle a OpenAI un `prompt` con el contexto, pero con un audio en silencio el modelo devolvía esa pista como si fuera lo dicho; se sacó. No se fija el idioma: se detecta solo y el bot contesta en el idioma del audio.
 
 ## Review Focus
 
@@ -54,7 +54,7 @@
 - [ ] **Paso 2: correrlas y ver que fallan.**
 - [ ] **Paso 3: cambios en el workflow.**
   - `Message kind`: salida nueva `voice` (`message.voice` o `message.audio` existe).
-  - `voice` → `Voice too long?` (if `duration > 60`) → sí: mensaje "Please keep voice messages under a minute."; no: `Typing` + `Download audio` (Telegram `file/get` con `voice.file_id` o `audio.file_id`; 3 reintentos; salida de error) → `Transcribe` (HTTP POST multipart a `/v1/audio/transcriptions`, credencial `OpenAI – Royal Bans`, campos `file` = binario `data`, `model` = `gpt-4o-mini-transcribe`, `prompt` = la pista de arriba, `response_format` = `json`; timeout 25 s, 2 intentos; salida de error) → `Parse voice` → `Name read?` existente (se renombra a `Usable input?`) → `Agent`.
+  - `voice` → `Voice too long?` (if `duration > 60`) → sí: mensaje "Please keep voice messages under a minute."; no: `Typing` + `Download audio` (Telegram `file/get` con `voice.file_id` o `audio.file_id`; 3 reintentos; salida de error) → `Transcribe` (HTTP POST multipart a `/v1/audio/transcriptions`, credencial `OpenAI – Royal Bans`, campos `file` = binario `data`, `model` = `gpt-4o-mini-transcribe`, `response_format` = `json`; timeout 25 s, 2 intentos; salida de error) → `Parse voice` → `Name read?` existente (se renombra a `Usable input?`) → `Agent`.
   - Errores de `Download audio` y `Transcribe` → mensaje "I couldn't process that audio. Please try again or type it."
   - `Agent.text` queda igual (`message.text || $json.chatInput`).
   - `Confirm similar names`: `onlyPhoto` = `(message.photo || message.document) && !caption`; si el mensaje es de voz, antepone `🎙️ "<transcripción>"` y una línea en blanco a `output.reply`. La transcripción sale de `$('Parse voice')`.
