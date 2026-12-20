@@ -125,6 +125,11 @@ Respuestas pensadas para un modelo: compactas, solo los campos necesarios, sin d
 
 Notas:
 - Para la fase 2 (foto de ID) no hace falta endpoint nuevo: n8n manda la imagen a OpenAI (visión) para extraer nombre y apellido, y el agente usa `persons/search`; si no hay exacta, ofrece las aproximadas como opciones. La imagen no se guarda en ningún lado.
+  - Cómo quedó (fase 2): `Download photo` → `Prepare image` → `Read ID` (HTTP a OpenAI chat completions, `gpt-4.1-mini`, detalle alto, respuesta JSON `{isId, givenNames, lastName}`) → `Parse ID` → `Agent`. El agente recibe solo el texto `ID photo. Name read from it: "<primer nombre> <apellido>".` (más el pie de la foto, si lo hay), nunca la imagen ni otros datos del ID.
+  - `Parse ID` deja solo letras, apóstrofes y guiones (nombre de pila: una palabra; apellido: hasta tres), pasa las mayúsculas a formato normal y descarta cualquier otro texto, para que lo impreso en una imagen no llegue al agente como instrucción.
+  - Se aceptan fotos y archivos de imagen JPEG/PNG/WebP; el resto (HEIC, audio, stickers) recibe el aviso de que todavía no se lee.
+  - Una foto sin pie nunca manda el notice: si el modelo lo pide igual, `Confirm similar names` lo anula y cambia la frase por la oferta.
+  - Para que la imagen no quede guardada, el workflow no guarda ejecuciones, ni exitosas ni con error (`saveDataErrorExecution: none`). Para depurar hay que activarlo un rato y borrar esas ejecuciones después.
 - Si en el flujo 4 la persona **no existe** en el sistema, el borrador puede incluir los datos de una persona nueva (nombre, apellido, apodo, género); al confirmar, el back crea la persona y luego el ban. Ver 6.1.
 
 ### 5.5 Workflows de n8n
