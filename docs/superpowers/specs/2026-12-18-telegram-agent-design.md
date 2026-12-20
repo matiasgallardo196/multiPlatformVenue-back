@@ -86,7 +86,7 @@ Telegram ──► n8n: Telegram Trigger
 ### 5.2 Identidad y vinculación
 
 - Migración nueva: en `users` agregar `phone VARCHAR(32) NULL UNIQUE` (formato E.164, p. ej. `+61412345678`) y `telegramUserId VARCHAR(32) NULL UNIQUE`.
-- El teléfono lo cargan HEAD_MANAGER (solo usuarios de su local) y ADMIN (cualquiera). Nuevo endpoint `PATCH /users/:id/phone { phone: string | null }` con JWT normal, `@Roles(HEAD_MANAGER)` y control de local en el servicio. Borrar el teléfono también borra `telegramUserId` (desvincula). En el front: columna/campo "Phone" en la pantalla de usuarios con edición inline o diálogo. Va en la fase 0.
+- El teléfono lo cargan HEAD_MANAGER (solo su propio usuario y los MANAGER/STAFF de su local, para que no pueda operar el bot como un ADMIN u otro HEAD_MANAGER) y ADMIN (cualquiera). Nuevo endpoint `PATCH /users/:id/phone { phone: string | null }` con JWT normal, `@Roles(HEAD_MANAGER)` y control de local en el servicio. Borrar el teléfono también borra `telegramUserId` (desvincula). En el front: columna/campo "Phone" en la pantalla de usuarios con edición inline o diálogo. Va en la fase 0.
 - Vinculación:
   1. El usuario escribe `/start` al bot. n8n responde con un botón de Telegram "Compartir mi contacto" (`request_contact`).
   2. Telegram envía el contacto. n8n verifica que `contact.user_id === from.id` (que sea el propio contacto, no uno reenviado). Si no coincide, rechaza.
