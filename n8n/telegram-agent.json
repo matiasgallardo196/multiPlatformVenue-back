@@ -1391,7 +1391,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Toma la transcripción del audio como si el usuario la hubiera escrito.\nconst text = String($('Transcribe').first().json.text ?? '').replace(/\\s+/g, ' ').trim();\nif (!text) {\n  return [{ json: { found: false, chatInput: '', reply: \"I couldn't understand the audio. Please try again or type it.\" } }];\n}\nreturn [{ json: { found: true, chatInput: text.slice(0, 500), reply: '' } }];\n"
+        "jsCode": "// Toma la transcripción del audio como si el usuario la hubiera escrito.\nconst text = String($('Transcribe').first().json.text ?? '').replace(/\\s+/g, ' ').trim();\nif (!text) {\n  return [{ json: { found: false, chatInput: '', reply: \"I couldn't understand the audio. Please try again or type it.\" } }];\n}\nreturn [{ json: { found: true, chatInput: text.slice(0, 1500), reply: '' } }];\n"
       },
       "name": "Parse voice",
       "type": "n8n-nodes-base.code",
