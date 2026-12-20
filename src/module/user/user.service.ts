@@ -2,13 +2,27 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { User, UserRole } from './user.entity';
 import { Place } from '../../shared/entities/place.entity';
 import { supabaseAdmin } from '../../config/supabase';
-import { hasRoleOrAbove, isAdmin } from '../auth/role-utils';
+import { isAdmin } from '../auth/role-utils';
+import { normalizePhone, normalizeTelegramPhone } from './phone.util';
+
+const USER_LIST_FIELDS: (keyof User)[] = [
+  'id',
+  'userName',
+  'email',
+  'role',
+  'supabaseUserId',
+  'placeId',
+  'phone',
+  'telegramUserId',
+];
 
 @Injectable()
 export class UserService {
@@ -135,10 +149,12 @@ export class UserService {
 
     // ADMIN puede ver todos los usuarios
     if (isAdmin(creator.role)) {
-      return this.repo.find({
-        select: ['id', 'userName', 'email', 'role', 'supabaseUserId', 'placeId'],
-        order: { userName: 'ASC' },
-      });
+      return this.toUserList(
+        await this.repo.find({
+          select: USER_LIST_FIELDS,
+          order: { userName: 'ASC' },
+        }),
+      );
     }
 
     // HEAD_MANAGER solo ve usuarios de su place
@@ -146,11 +162,121 @@ export class UserService {
       throw new ConflictException('Head manager must have a place assigned');
     }
 
-    return this.repo.find({
-      where: { placeId: creator.placeId },
-      select: ['id', 'userName', 'email', 'role', 'supabaseUserId', 'placeId'],
-      order: { userName: 'ASC' },
+    return this.toUserList(
+      await this.repo.find({
+        where: { placeId: creator.placeId },
+        select: USER_LIST_FIELDS,
+        order: { userName: 'ASC' },
+      }),
+    );
+  }
+
+  private toUserList(users: User[]) {
+    return users.map(({ telegramUserId, ...user }) => ({
+      ...user,
+      telegramLinked: Boolean(telegramUserId),
+    }));
+  }
+
+  /**
+   * Carga, cambia o borra (null) el teléfono que habilita a un usuario en el bot.
+   * Cualquier cambio desvincula su Telegram: tiene que volver a compartir su contacto.
+   */
+  async updatePhone(id: string, rawPhone: string | null, editorUserId: string) {
+    const editor = await this.findByIdForAuth(editorUserId);
+    if (!editor) throw new NotFoundException('User not found');
+
+    const target = await this.repo.findOne({
+      where: { id },
+      select: ['id', 'role', 'placeId', 'phone', 'telegramUserId'],
     });
+    if (!target) throw new NotFoundException('User not found');
+    this.assertCanEditPhone(editor, target);
+
+    let phone: string | null = null;
+    if (rawPhone !== null) {
+      phone = normalizePhone(rawPhone);
+      if (!phone) {
+        throw new BadRequestException(
+          'Invalid phone number. Use the international format, e.g. +61412345678',
+        );
+      }
+    }
+
+    if (phone === (target.phone ?? null)) {
+      return { id, phone, telegramLinked: Boolean(target.telegramUserId) };
+    }
+
+    try {
+      await this.repo.update({ id }, { phone, telegramUserId: null });
+    } catch (error: any) {
+      if (error?.code === '23505') {
+        throw new ConflictException('Phone number already in use');
+      }
+      throw error;
+    }
+    return { id, phone, telegramLinked: false };
+  }
+
+  // El teléfono decide quién opera el bot como ese usuario. Por eso un
+  // head-manager no puede tocar el de un admin ni el de otro head-manager.
+  private assertCanEditPhone(editor: User, target: User) {
+    if (isAdmin(editor.role)) return;
+    const samePlace = !!editor.placeId && editor.placeId === target.placeId;
+    const allowedRole =
+      editor.id === target.id ||
+      target.role === UserRole.MANAGER ||
+      target.role === UserRole.STAFF;
+    if (editor.role !== UserRole.HEAD_MANAGER || !samePlace || !allowedRole) {
+      throw new ForbiddenException(
+        'You can only edit the phone of managers and staff of your venue',
+      );
+    }
+  }
+
+  findByTelegramUserId(telegramUserId: string) {
+    return this.repo.findOne({
+      where: { telegramUserId },
+      relations: ['place'],
+    });
+  }
+
+  /** Vincula una cuenta de Telegram con el usuario que tiene ese teléfono. */
+  async linkTelegram(telegramUserId: string, rawPhone: string): Promise<User> {
+    const phone = normalizeTelegramPhone(rawPhone);
+    const user = phone
+      ? await this.repo.findOne({
+          where: { phone },
+          select: ['id', 'telegramUserId'],
+        })
+      : null;
+    if (!user) {
+      throw new NotFoundException({
+        code: 'PHONE_NOT_ENABLED',
+        message: 'Phone number not enabled',
+      });
+    }
+
+    if (user.telegramUserId !== telegramUserId) {
+      let affected: number | undefined;
+      try {
+        // La condición IS NULL evita pisar un vínculo hecho al mismo tiempo
+        ({ affected } = await this.repo.update(
+          { id: user.id, phone: phone!, telegramUserId: IsNull() },
+          { telegramUserId },
+        ));
+      } catch (error: any) {
+        if (error?.code !== '23505') throw error;
+        affected = 0; // esa cuenta de Telegram ya está en otro usuario
+      }
+      if (!affected) {
+        throw new ConflictException({
+          code: 'ALREADY_LINKED',
+          message: 'User or Telegram account already linked',
+        });
+      }
+    }
+    return (await this.findById(user.id))!;
   }
 
   // Método para invitar usuario por email (Supabase envía el email)

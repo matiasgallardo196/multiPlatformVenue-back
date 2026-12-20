@@ -43,6 +43,9 @@ export const BACKEND_PUBLIC_URL = process.env.BACKEND_PUBLIC_URL;
 // Si no se define, n8n usa la carpeta de producción ("barring").
 export const BAN_NOTICE_DRIVE_FOLDER_ID = process.env.BAN_NOTICE_DRIVE_FOLDER_ID;
 
+// Agente de Telegram: secreto compartido con n8n (header x-agent-secret)
+export const AGENT_SECRET = process.env.AGENT_SECRET;
+
 // Rate Limiting (Throttler)
 export const THROTTLE_TTL = parseInt(process.env.THROTTLE_TTL || '60000', 10); // milliseconds (default: 60 seconds)
 export const THROTTLE_LIMIT = parseInt(process.env.THROTTLE_LIMIT || '100', 10); // requests per TTL (default: 100)

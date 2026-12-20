@@ -183,6 +183,21 @@ export class PersonService {
     return Array.from(allIds);
   }
 
+  /** Personas que el usuario puede ver, con lo mínimo para buscarlas por nombre. */
+  async findSearchable(userId: string): Promise<Person[]> {
+    // getAccessiblePersonIds usa null para "todas": sin usuario no hay acceso
+    const user = await this.userService.findByIdForAuth(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    const accessibleIds = await this.getAccessiblePersonIds(userId);
+    if (accessibleIds?.length === 0) return [];
+
+    return this.personRepository.find({
+      where: accessibleIds === null ? {} : { id: In(accessibleIds) },
+      select: ['id', 'name', 'lastName', 'nickname', 'imagenProfileUrl'],
+    });
+  }
+
   private async getAccessInfo(personId: string, forPlaceId: string | null): Promise<{
     ownerPlaceId: string | null;
     ownerPlaceName: string | null;
