@@ -2,15 +2,18 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   UseGuards,
   Req,
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import { InviteUserDto } from './dto/invite-user.dto';
 import { CreateUserDto } from './dto/create-user.dto';
+import { UpdatePhoneDto } from './dto/update-phone.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -68,6 +71,21 @@ export class UserController {
       userId,
       dto.placeId,
     );
+  }
+
+  // Cargar, cambiar o borrar el teléfono que habilita al usuario en el bot
+  @Patch(':id/phone')
+  @Roles(UserRole.HEAD_MANAGER)
+  async updatePhone(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePhoneDto,
+    @Req() req: any,
+  ) {
+    const userId = (req.user as any)?.userId;
+    if (!userId) {
+      throw new Error('User ID not found in request');
+    }
+    return this.users.updatePhone(id, dto.phone, userId);
   }
 
   // Eliminar usuario (head-manager y admin)

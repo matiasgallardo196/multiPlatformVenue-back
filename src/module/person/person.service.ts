@@ -144,8 +144,9 @@ export class PersonService {
 
   private async getAccessiblePersonIds(userId: string): Promise<string[] | null> {
     const user = await this.userService.findById(userId);
-    if (!user) return null;
+    if (!user) return [];
 
+    // null = sin límite, reservado para ADMIN
     if (isAdmin(user.role)) {
       return null;
     }
@@ -181,6 +182,17 @@ export class PersonService {
 
     const allIds = new Set([...directIds, ...sharedPersonIds]);
     return Array.from(allIds);
+  }
+
+  /** Personas que el usuario puede ver, con lo mínimo para buscarlas por nombre. */
+  async findSearchable(userId: string): Promise<Person[]> {
+    const accessibleIds = await this.getAccessiblePersonIds(userId);
+    if (accessibleIds?.length === 0) return [];
+
+    return this.personRepository.find({
+      where: accessibleIds === null ? {} : { id: In(accessibleIds) },
+      select: ['id', 'name', 'lastName', 'nickname', 'imagenProfileUrl'],
+    });
   }
 
   private async getAccessInfo(personId: string, forPlaceId: string | null): Promise<{

@@ -23,6 +23,7 @@ import { UserModule } from '../user/user.module';
   ],
   providers: [BannedService, BanNoticeService, BanNoticeSecretGuard],
   controllers: [BannedController, BanNoticeController],
+  exports: [BannedService, BanNoticeService],
 })
 export class BannedModule {}
 
