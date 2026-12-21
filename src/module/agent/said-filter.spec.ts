@@ -26,6 +26,15 @@ describe('dropUnsaid', () => {
     expect(dropUnsaid({ incidentNumber: 45 }, 'incident 4521')).toEqual({});
   });
 
+  it('un número pegado a letras (como el evento de la policía E12345) no cuenta', () => {
+    expect(
+      dropUnsaid({ incidentNumber: 12345 }, 'police event number E12345'),
+    ).toEqual({});
+    expect(dropUnsaid({ incidentNumber: 4521 }, 'incident #4521')).toEqual({
+      incidentNumber: 4521,
+    });
+  });
+
   it.each([
     'por seis meses',
     'for a year',
