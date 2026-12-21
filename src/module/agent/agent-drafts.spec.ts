@@ -631,4 +631,29 @@ describe('Agent drafts', () => {
       expect(drafts.rows[0].data.motive).toEqual(['Theft or stealing']);
     });
   });
+
+  describe('mensaje del usuario (x-agent-message)', () => {
+    it('un número de incidente o una fecha de fin que no dijo no se guardan', async () => {
+      const said = encodeURIComponent(
+        'Tonight around 10:30 pm he threw a glass.',
+      );
+      const res = await post('/agent/drafts')
+        .set('x-agent-message', said)
+        .send({ ...full, incidentNumber: 1, endingDate: '2099-01-01' });
+      expect(res.status).toBe(201);
+      expect(res.body.missing).toEqual(['incident number', 'ban end date']);
+
+      const ok = await patch('/agent/drafts/current')
+        .set('x-agent-message', encodeURIComponent('incident 4521, 6 months'))
+        .send({ incidentNumber: 4521, endingDate: '2099-01-01' });
+      expect(ok.body.missing).toEqual([]);
+    });
+
+    it('un encabezado mal codificado no rompe nada', async () => {
+      const res = await post('/agent/drafts')
+        .set('x-agent-message', '%E0%A4%A')
+        .send(full);
+      expect(res.status).toBe(201);
+    });
+  });
 });
