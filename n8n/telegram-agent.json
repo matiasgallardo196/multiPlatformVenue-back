@@ -2211,6 +2211,10 @@
             {
               "name": "x-telegram-user-id",
               "value": "={{ $('Incoming').first().json.message.from.id }}"
+            },
+            {
+              "name": "x-agent-message",
+              "value": "={{ encodeURIComponent(String($('Language').first().json.chatInput || '').slice(0, 3000)) }}"
             }
           ]
         },
@@ -2226,7 +2230,7 @@
         "method": "POST",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (() => {\n  const raw = $fromAI('fields', 'Object with the draft fields to set, as described in the tool description', 'json');\n  let fields = raw;\n  if (typeof raw === 'string') { try { fields = JSON.parse(raw); } catch { return raw; } }\n  fields = fields && typeof fields === 'object' ? { ...fields } : {};\n  // El modelo a veces inventa estos dos datos: solo pasan si el usuario los dijo en este mensaje\n  const said = String($('Language').first().json.chatInput || '');\n  if (fields.incidentNumber != null && !new RegExp('(^|\\\\D)' + Number(fields.incidentNumber) + '(\\\\D|$)').test(said)) delete fields.incidentNumber;\n  const UNIT = '(?:days?|weeks?|months?|years?|d[ií]as?|semanas?|mes(?:es)?|a[ñn]os?)';\n  const COUNT = '(?:\\\\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce)';\n  const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)[a-z]*';\n  const length = new RegExp('\\\\b' + COUNT + '\\\\s*' + UNIT + '\\\\b', 'i');\n  const until = new RegExp('\\\\b(?:until|till|through|hasta)\\\\b[^.\\\\n]{0,25}?(?:\\\\d{1,2}[/.-]\\\\d{1,2}|\\\\d{1,2}(?:st|nd|rd|th)?\\\\s+(?:of\\\\s+|de\\\\s+)?' + MONTH + '|' + MONTH + '\\\\s+\\\\d{1,2}|\\\\d{4}-\\\\d{2}-\\\\d{2})', 'i');\n  const forever = /\\b(?:forever|permanent(?:ly)?|indefinite(?:ly)?|lifetime|para siempre|de por vida)\\b/i;\n  if (fields.endingDate != null && !(length.test(said) || until.test(said) || forever.test(said))) delete fields.endingDate;\n  return JSON.stringify(fields);\n})() }}"
+        "jsonBody": "={{ (() => { const fields = $fromAI('fields', 'Object with the draft fields to set, as described in the tool description', 'json'); return typeof fields === 'string' ? fields : JSON.stringify(fields ?? {}); })() }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -2254,6 +2258,10 @@
             {
               "name": "x-telegram-user-id",
               "value": "={{ $('Incoming').first().json.message.from.id }}"
+            },
+            {
+              "name": "x-agent-message",
+              "value": "={{ encodeURIComponent(String($('Language').first().json.chatInput || '').slice(0, 3000)) }}"
             }
           ]
         },
@@ -2269,7 +2277,7 @@
         "method": "PATCH",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (() => {\n  const raw = $fromAI('fields', 'Object with the draft fields to set, as described in the tool description', 'json');\n  let fields = raw;\n  if (typeof raw === 'string') { try { fields = JSON.parse(raw); } catch { return raw; } }\n  fields = fields && typeof fields === 'object' ? { ...fields } : {};\n  // El modelo a veces inventa estos dos datos: solo pasan si el usuario los dijo en este mensaje\n  const said = String($('Language').first().json.chatInput || '');\n  if (fields.incidentNumber != null && !new RegExp('(^|\\\\D)' + Number(fields.incidentNumber) + '(\\\\D|$)').test(said)) delete fields.incidentNumber;\n  const UNIT = '(?:days?|weeks?|months?|years?|d[ií]as?|semanas?|mes(?:es)?|a[ñn]os?)';\n  const COUNT = '(?:\\\\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce)';\n  const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)[a-z]*';\n  const length = new RegExp('\\\\b' + COUNT + '\\\\s*' + UNIT + '\\\\b', 'i');\n  const until = new RegExp('\\\\b(?:until|till|through|hasta)\\\\b[^.\\\\n]{0,25}?(?:\\\\d{1,2}[/.-]\\\\d{1,2}|\\\\d{1,2}(?:st|nd|rd|th)?\\\\s+(?:of\\\\s+|de\\\\s+)?' + MONTH + '|' + MONTH + '\\\\s+\\\\d{1,2}|\\\\d{4}-\\\\d{2}-\\\\d{2})', 'i');\n  const forever = /\\b(?:forever|permanent(?:ly)?|indefinite(?:ly)?|lifetime|para siempre|de por vida)\\b/i;\n  if (fields.endingDate != null && !(length.test(said) || until.test(said) || forever.test(said))) delete fields.endingDate;\n  return JSON.stringify(fields);\n})() }}"
+        "jsonBody": "={{ (() => { const fields = $fromAI('fields', 'Object with the draft fields to set, as described in the tool description', 'json'); return typeof fields === 'string' ? fields : JSON.stringify(fields ?? {}); })() }}"
       },
       "credentials": {
         "httpHeaderAuth": {
