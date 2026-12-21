@@ -48,7 +48,7 @@
   - `test_parse_voice.js` (carga el código del nodo `Parse voice` desde el JSON):
     - `{ text: "Is Zack Ritchie banned?" }` → `found: true`, `chatInput` = `Is Zack Ritchie banned?`.
     - `{ text: "   " }` y `{}` → `found: false`, `reply` contiene `couldn't understand`.
-    - Texto de más de 500 caracteres → `chatInput` recortado a 500.
+    - Texto de hasta 1500 caracteres (un minuto de habla) → `chatInput` entero; de más de 1500 → recortado a 1500.
   - `test_confirm.js`, caso nuevo: mensaje `{ voice: {...} }` con `noticeRequested: true` → se mantiene `true` y la respuesta no cambia.
   - `test_confirm.js`, caso nuevo: el mensaje de voz agrega al principio `🎙️ "<transcripción>"\n\n` a la respuesta; el texto escrito no lo agrega.
 - [ ] **Paso 2: correrlas y ver que fallan.**
