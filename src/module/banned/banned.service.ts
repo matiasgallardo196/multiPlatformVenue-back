@@ -316,7 +316,11 @@ export class BannedService {
     return { placesWithActiveBans };
   }
 
-  async create(data: CreateBannedDto, userId: string): Promise<Banned> {
+  async create(
+    data: CreateBannedDto,
+    userId: string,
+    channel: 'web' | 'telegram' = 'web',
+  ): Promise<Banned> {
     // Obtener usuario completo con place
     const user = await this.userService.findById(userId);
     if (!user) {
@@ -523,6 +527,8 @@ export class BannedService {
           incidentNumber: data.incidentNumber,
           startingDate: data.startingDate,
           endingDate: data.endingDate,
+          // La web no registra canal; el bot sí, para auditar lo creado por Telegram
+          ...(channel === 'telegram' ? { channel } : {}),
         },
       }),
     );

@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   Logger,
   SetMetadata,
@@ -9,6 +10,8 @@ import {
 import { Reflector } from '@nestjs/core';
 import { timingSafeEqual } from 'crypto';
 import { AGENT_SECRET } from '../../config/env.loader';
+import { hasRoleOrAbove } from '../auth/role-utils';
+import { UserRole } from '../user/user.entity';
 import { UserService } from '../user/user.service';
 
 export const AGENT_SECRET_HEADER = 'x-agent-secret';
@@ -17,6 +20,10 @@ export const TELEGRAM_USER_HEADER = 'x-telegram-user-id';
 const SECRET_ONLY_KEY = 'agentSecretOnly';
 /** Para endpoints que se llaman antes de que el usuario esté vinculado. */
 export const AgentSecretOnly = () => SetMetadata(SECRET_ONLY_KEY, true);
+
+const MIN_ROLE_KEY = 'agentMinRole';
+/** Rol mínimo para usar el endpoint (por debajo de MANAGER no se crean bans). */
+export const AgentMinRole = (role: UserRole) => SetMetadata(MIN_ROLE_KEY, role);
 
 /**
  * Valida que la llamada venga de n8n y resuelve el usuario a partir de su
@@ -52,6 +59,14 @@ export class AgentGuard implements CanActivate {
         code: 'TELEGRAM_USER_NOT_LINKED',
         message: 'Telegram user not linked',
       });
+    }
+
+    const minRole = this.reflector.getAllAndOverride<UserRole>(MIN_ROLE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (minRole && !hasRoleOrAbove(user.role, minRole)) {
+      throw new ForbiddenException('Your role cannot create bans.');
     }
 
     request.user = { userId: user.id, role: user.role };
