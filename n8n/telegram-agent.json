@@ -2724,6 +2724,98 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7d621599-f239-4b32-96c5-18836c7cf443",
+              "leftValue": "={{ $json.statusCode >= 200 && $json.statusCode < 300 && $json.body?.canConfirm === true && Number.isInteger($json.body?.version) && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test($json.body?.draftId || '') && String($json.body?.summary || '').length <= 4000 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Draft ready after photo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2800,
+        1500
+      ],
+      "id": "3e38263c-293a-4104-81dc-8e363241956a"
+    },
+    {
+      "id": "d0a42dbb-940b-487e-a20d-780fc2393caf",
+      "name": "Draft after photo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3040,
+        1500
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ (String($json.body.summary) + '\\n\\nCheck the draft and tap Confirm to save it.').slice(0, 4096) }}",
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Confirm",
+                    "additionalFields": {
+                      "callback_data": "={{ 'c:en:' + $json.body.draftId + ':' + $json.body.version }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✖ Cancel",
+                    "additionalFields": {
+                      "callback_data": "={{ 'x:en:' + $json.body.draftId }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -3596,8 +3688,25 @@
             "node": "Photo result",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Draft ready after photo?",
+            "type": "main",
+            "index": 0
           }
         ]
+      ]
+    },
+    "Draft ready after photo?": {
+      "main": [
+        [
+          {
+            "node": "Draft after photo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },
