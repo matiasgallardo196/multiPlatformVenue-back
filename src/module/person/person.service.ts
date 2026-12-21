@@ -113,7 +113,11 @@ export class PersonService {
     );
   }
 
-  async create(data: CreatePersonDto, userId: string): Promise<Person> {
+  async create(
+    data: CreatePersonDto,
+    userId: string,
+    channel: 'web' | 'telegram' = 'web',
+  ): Promise<Person> {
     const user = await this.userService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 
@@ -137,7 +141,14 @@ export class PersonService {
       await this.accessRepository.save(access);
     }
 
-    await this.recordHistory(saved.id, PersonHistoryAction.CREATED, userId, user.placeId || null);
+    await this.recordHistory(
+      saved.id,
+      PersonHistoryAction.CREATED,
+      userId,
+      user.placeId || null,
+      null,
+      channel === 'telegram' ? 'channel: telegram' : null,
+    );
 
     return saved;
   }

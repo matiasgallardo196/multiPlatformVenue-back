@@ -1,0 +1,20 @@
+/**
+ * Motivos de ban. Misma lista que la web
+ * (multiPlatformVenue-front/components/banned/motive-select.tsx): si cambia allá, cambia acá.
+ */
+export const BAN_MOTIVES = [
+  'Underage entry or alcohol attempt',
+  'Theft or stealing',
+  'Physical or verbal assault',
+  'Weapon possession or threat with weapon',
+  'Drug use or dealing',
+  'Anti-social or aggressive behaviour',
+  'Harassment or inappropriate behaviour',
+  'Property damage or vandalism',
+  'Failure to comply with staff instructions',
+  'Bringing alcohol into the venue',
+  'Returning while banned or trespassing',
+  'Threatening staff or patrons',
+  'Incident requiring police intervention',
+  'Other serious misconduct',
+] as const;
