@@ -167,6 +167,14 @@ Credenciales nuevas en n8n: Telegram Bot (token de BotFather), OpenAI API, "Agen
 - `confirm` vuelve a validar todo (DTO completo, permisos, que el borrador sea del usuario, que no esté vencido) antes de crear. Si falla (p. ej. número de incidente duplicado), devuelve el error en texto y el borrador sigue abierto para corregir.
 - Borradores vencidos se marcan `expired` de forma perezosa al leerlos (no hace falta cron).
 - Fotos subidas a un borrador que se cancela o vence quedan en Cloudinary sin uso; se acepta por ahora.
+- Cómo quedó (fase 4, crear ban):
+  - El bot actúa como quien toma una declaración: arma el borrador en inglés aunque se le cuente en español (resumen, motivos, `otherReasons` con 1 a 3 frases de lo que pasó y el reporte en tercera persona) y en cada respuesta muestra el borrador completo que devuelve el back, con lo que falta como `MISSING`. Las correcciones reescriben el reporte entero.
+  - Herramientas del modelo: `get_ban_options`, `get_ban_draft`, `start_ban_draft`, `update_ban_draft`. El cuerpo es una expresión de una línea con `$fromAI('fields', …, 'json')` y una descripción sin llaves, paréntesis ni comillas: con otra forma n8n mandaba el cuerpo vacío. La documentación de los campos va en la descripción de la herramienta.
+  - El modelo inventaba el número de incidente y la fecha de fin aunque el prompt lo prohíbe. Por eso n8n manda el mensaje del usuario en el header `x-agent-message` y el back (`said-filter.ts`) descarta un `incidentNumber` que no esté suelto en el mensaje (`E12345`, el evento de la policía, no cuenta) y un `endingDate` si el mensaje no dice un plazo ("6 months", "por seis meses"), un "hasta <fecha>" o "para siempre". Un plazo dicho de otra forma ("hasta Pascua") se vuelve a preguntar.
+  - Los botones los arma n8n, nunca el modelo: con `canConfirm` se manda el resumen con `✅ Confirm` (`c:<idioma>:<draftId>:<version>`) y `✖ Cancel` (`x:<idioma>:<draftId>`). Un Confirm viejo responde "The draft changed. Check the new summary." Confirmar o cancelar edita el mensaje con el resultado y borra la memoria del chat.
+  - Foto con borrador abierto: se pregunta "Add this photo to <persona>?" con `📷 Add to the person` (`f:y:<idioma>:<draftId>`) y `🔎 It's for a lookup` (`f:n:<idioma>`, se trata como la consulta de siempre). Sumar una foto cambia la versión, así que si el borrador está completo se reenvía con un Confirm nuevo.
+  - El parser de la respuesta tiene `autoFix`: antes, una respuesta fuera de formato terminaba en "I couldn't process that".
+  - Probado en dev con el bot: persona existente, persona nueva con 2 fotos, número repetido, Confirm viejo, corrección, foto para consulta y Cancelar. Los bans de prueba son los incidentes 990101 y 990102.
 
 ### 5.7 Historial y auditoría
 
