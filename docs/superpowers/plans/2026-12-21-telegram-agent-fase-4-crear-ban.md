@@ -2,9 +2,9 @@
 
 > **Para agentes:** sub-skill requerida: superpowers:subagent-driven-development o superpowers:executing-plans. Los pasos usan checkboxes (`- [ ]`).
 
-**Objetivo:** un MANAGER o superior reporta un incidente por texto o audio, el bot pide lo que falta y fotos, muestra un resumen armado por el back y, solo al tocar **Confirm**, queda creado el ban con `channel: telegram`.
+**Objetivo:** el bot trabaja como un asistente de redacción, como un policía que toma declaración: un MANAGER o superior cuenta el incidente de corrido (texto o audio, en inglés o español), el bot entiende todo, redacta el reporte en inglés y devuelve el ban ya armado para revisar. Pregunta solo lo que de verdad falta, acepta correcciones en lenguaje libre y, solo al tocar **Confirm**, queda creado el ban con `channel: telegram`.
 
-**Arquitectura:** el back guarda un borrador por usuario (`ban_drafts`), lo valida y arma el resumen; el modelo solo completa campos con herramientas. Confirmar y cancelar son ramas de n8n sin IA disparadas por botones. Dos PRs: parte A (back) y parte B (workflow).
+**Arquitectura:** el modelo extrae todos los campos del relato de una vez y los guarda en un borrador del back (`ban_drafts`); el back lo valida y arma el borrador que ve el usuario (siempre en inglés); el modelo no decide qué se muestra ni confirma. Confirmar y cancelar son ramas de n8n sin IA disparadas por botones. Dos PRs: parte A (back) y parte B (workflow).
 
 **Tecnología:** NestJS 11 + TypeORM (Neon), class-validator, Cloudinary (subida firmada desde el back), n8n (HTTP tools del agente, Telegram, Code nodes).
 
@@ -16,6 +16,8 @@
 - Lo que se confirma es el resumen del back, con la `version` del botón: si el borrador cambió, la confirmación se rechaza.
 - El ban se crea con `BannedService.create` (mismas reglas de aprobación que la web): MANAGER deja todo pendiente; HEAD_MANAGER aprueba su local; ADMIN todo. STAFF no crea (403).
 - Los tokens de Telegram están **solo** en n8n: el back nunca descarga de Telegram.
+- **Todo lo que se guarda en el ban va en inglés** (la app se usa en Australia): reporte, personas involucradas, acción tomada, datos de la policía y el borrador que se muestra. Si el usuario cuenta en español, el modelo lo redacta en inglés. La conversación (preguntas del bot, búsquedas) sigue en el idioma del usuario.
+- El reporte se redacta solo con lo que el usuario contó: el modelo no agrega hechos, nombres, horas ni lugares que no se dijeron.
 - Ninguna foto de ID se guarda: una foto solo se sube si el usuario tocó "Add to the person" con un borrador abierto.
 - Workflow sin ejecuciones guardadas (prenderlo solo para depurar y después borrar las ejecuciones).
 - Rama `feature/telegram-agent-create-ban` desde `dev` → PR a `dev`. Migración nueva `011-add-ban-drafts.sql`; en prod se corre solo con el OK del usuario.
@@ -26,19 +28,23 @@
 - **Endpoints del borrador "actual":** el modelo usa `POST /agent/drafts` y `PATCH /agent/drafts/current` (sin id), porque la memoria del agente se borra tras cada consulta y perdería el id. Fotos, confirmar y cancelar usan el id (van en botones).
 - **`GET /agent/ban-options`** reemplaza a `GET /agent/places`: devuelve locales y motivos (`BAN_MOTIVES`, la misma lista que la web). Los motivos se validan contra esa lista.
 - **Valores por defecto visibles en el resumen:** `startingDate` = hoy en Australia/Sydney; `placeIds` = el local del usuario (como la web). El usuario los ve y puede cambiarlos antes de confirmar.
-- **Idioma del resumen:** header `x-agent-language: en|es` (lo fija n8n desde el nodo `Language`, nunca el modelo); por defecto inglés.
+- **Relato primero:** del relato el modelo saca de una vez la persona, el reporte (redactado en inglés, en tercera persona, objetivo), personas involucradas, acción tomada, si se avisó a la policía (y cuándo/evento), motivos sugeridos de la lista, local y fechas si se dijeron. Crea el borrador con todo eso en una sola llamada.
+- **El borrador se muestra siempre**, aunque esté incompleto: primero el borrador del back (en inglés) y debajo, en una sola pregunta, lo que falta (típicamente número de incidente y duración). No hay duraciones por defecto en el sistema: si no se dijo hasta cuándo, se pregunta.
+- **Correcciones libres:** "cambiá el reporte, también rompió un vaso" o "que sea por 6 meses" → el modelo actualiza el borrador y se muestra de nuevo.
+- **Idioma:** el borrador y sus campos siempre en inglés; las preguntas del bot en el idioma del usuario.
 - **Fotos de una persona existente:** solo si el usuario puede editarla en la web (ADMIN o local dueño); si no, el endpoint de fotos responde 403 con `Only the venue that created this person can add photos.` Máximo 5 fotos por borrador, JPEG/PNG/WebP, hasta 10 MB.
 - **Persona nueva:** se crea al confirmar, con `notes: 'channel: telegram'` en su historial; su id queda en el borrador, así un reintento tras un error (p. ej. número de incidente repetido) no la duplica.
-- **El resumen reemplaza la respuesta del modelo** cuando el borrador está completo, para que el usuario confirme exactamente el texto del back.
+- **El texto del borrador lo arma el back**, no el modelo: n8n lo pone arriba de la respuesta; cuando está completo agrega Confirm/Cancel y reemplaza las preguntas del modelo por `Check the draft and tap Confirm to save it.`
 - **Datos de botones (≤ 64 bytes):** `c:<lang>:<draftId>:<version>` (Confirm), `x:<lang>:<draftId>` (Cancel), `f:y:<lang>:<draftId>` y `f:n:<lang>` (foto con borrador abierto).
 
 ## Review Focus
 
-1. Tocar Confirm dos veces, o un Confirm viejo tras corregir un dato → un solo ban, y el viejo responde que el borrador cambió.
-2. Número de incidente repetido al confirmar → mensaje claro, el borrador sigue abierto y una persona nueva no se crea dos veces.
-3. La persona ya tiene ban activo en un local elegido → el resumen lo dice (y no ofrece Confirm si `create` rechazaría todo).
-4. Foto sin borrador abierto → sigue siendo una consulta y no se guarda.
-5. Un STAFF pide crear un ban → el bot dice que no puede, sin crear borrador.
+1. Relato en español → borrador y reporte en inglés, sin hechos inventados (comparar con lo contado).
+2. Tocar Confirm dos veces, o un Confirm viejo tras corregir un dato → un solo ban, y el viejo responde que el borrador cambió.
+3. Número de incidente repetido al confirmar → mensaje claro, el borrador sigue abierto y una persona nueva no se crea dos veces.
+4. La persona ya tiene ban activo en un local elegido → el resumen lo dice (y no ofrece Confirm si `create` rechazaría todo).
+5. Foto sin borrador abierto → sigue siendo una consulta y no se guarda.
+6. Un STAFF pide crear un ban → el bot dice que no puede, sin crear borrador.
 
 ---
 
@@ -67,14 +73,15 @@
 - Create: `src/module/agent/ban-draft-summary.ts`, `src/module/agent/ban-draft-summary.spec.ts`
 
 **Interfaces:**
-- Produces: `summarizeDraft(input: DraftSummaryInput, lang: 'en'|'es'): { missing: string[]; problems: string[]; notes: string[]; canConfirm: boolean; text: string }`.
+- Produces: `summarizeDraft(input: DraftSummaryInput): { missing: string[]; problems: string[]; notes: string[]; canConfirm: boolean; text: string }`.
 - `DraftSummaryInput`: `data: BanDraftData`, `person: { fullName; nickname; photoCount } | null`, `places: { id; name }[]` (los elegidos), `activeBanPlaceNames: string[]` (locales elegidos donde ya hay ban activo), `blockingConflict: string | null` (el mensaje con que `create` rechazaría todo), `incidentNumberTaken: boolean`, `todaySydney: string`.
 
 - [ ] **Step 1: Tests que fallan**, uno por regla:
   - `missing`: sin persona → `['person']`; con `policeNotified: true` sin fecha/hora/evento → incluye `policeNotifiedDate`, `policeNotifiedTime`, `policeNotifiedEvent`. Campos requeridos: `person`, `incidentNumber`, `endingDate`, `motive`, `incidentReport`, `policeNotified`, `placeIds`.
   - `problems`: motivo fuera de `BAN_MOTIVES`; `endingDate` < `startingDate`; `incidentNumberTaken`; `blockingConflict` → cada uno un texto; `canConfirm` false.
   - `notes`: `activeBanPlaceNames: ['Royal Hotel']` con otro local elegido → nota `Royal Hotel: already banned there, it will not be added.` y `canConfirm` sigue true.
-  - `text` completo en inglés contiene, en este orden, `Person:`, `Incident number:`, `From:`, `Until:`, `Venues:`, `Reasons:`, `Report:`, `Police notified:`, `Photos:`; en `es`, `Persona:`, `Número de incidente:`, `Desde:`, `Hasta:`, `Locales:`, `Motivos:`, `Reporte:`, `Policía avisada:`, `Fotos:`. Una persona nueva se marca `(new person)` / `(persona nueva)`.
+  - `text` (siempre en inglés) empieza con `BAN DRAFT` y contiene, en este orden, `Person:`, `Incident number:`, `Ban from:`, `Ban until:`, `Venues:`, `Reasons:`, `Incident report:` (el texto completo, sin recortar), `People involved:`, `Action taken:`, `Police notified:`, `Photos:`. Un campo vacío se muestra `—`; uno faltante, `MISSING`. Una persona nueva se marca `(new person)`. Las notas y problemas van al final.
+  - `missing` usa etiquetas legibles para el usuario: `person`, `incident number`, `ban end date`, `reasons`, `incident report`, `whether police were notified`, `police notification date`, `police notification time`, `police event number`, `venues`.
 - [ ] **Step 2:** Run `npx jest src/module/agent/ban-draft-summary.spec.ts`. Expected: FAIL (no existe).
 - [ ] **Step 3:** Implementar `summarizeDraft` sin acceso a base (todo llega en `input`).
 - [ ] **Step 4:** Run. Expected: PASS.
@@ -103,7 +110,7 @@
 
 **Interfaces:**
 - Consumes: Tasks 1–3.
-- Produces (todas con `x-agent-secret` + `x-telegram-user-id`; header opcional `x-agent-language`):
+- Produces (todas con `x-agent-secret` + `x-telegram-user-id`):
   - `GET /agent/ban-options` (MANAGER) → `{ places: {id,name,city}[]; motives: string[] }`
   - `POST /agent/drafts` (MANAGER) body `BanDraftInput` → `DraftView` (cancela el abierto anterior)
   - `PATCH /agent/drafts/current` (MANAGER) body `BanDraftInput` → `DraftView` (`null` en un campo lo borra; `version + 1`); sin borrador abierto → 404 `No open ban draft.`
@@ -148,11 +155,17 @@ Pruebas de nodos en el scratchpad con el mismo patrón que `test_incoming.js` / 
 **Files:** Modify: `n8n/telegram-agent.json`
 
 **Interfaces:**
-- Produces: herramientas `get_ban_options`, `get_ban_draft` (GET current), `start_ban_draft` (POST), `update_ban_draft` (PATCH current). Body: `{{ $fromAI('fields', 'JSON object with the draft fields to set', 'json') }}`. Headers fijos: credencial `Agent secret (back) – DEV`, `x-telegram-user-id` desde `Incoming`, `x-agent-language` desde `Language`.
+- Produces: herramientas `get_ban_options`, `get_ban_draft` (GET current), `start_ban_draft` (POST), `update_ban_draft` (PATCH current). Body: `{{ $fromAI('fields', 'JSON object with the draft fields to set, all text in English', 'json') }}`. Headers fijos: credencial `Agent secret (back) – DEV` y `x-telegram-user-id` desde `Incoming`.
 
 - [ ] **Step 1: Spike** (workflow temporal, borrado al final): confirmar que `httpRequestTool` manda el JSON de `$fromAI` tal cual como body. Si no, usar un parámetro por campo. Anotar el resultado como Ruling.
 - [ ] **Step 2: Test que falla** (`test_draft_tools.js`): existen las 4 herramientas conectadas al Agent, con esos headers y sin ninguna que llame `confirm` o `cancel`; el prompt tiene la sección `Creating a ban`.
-- [ ] **Step 3:** Agregar herramientas y sección de prompt: llamar `get_ban_draft` antes de hablar de un incidente; `start_ban_draft` solo si no hay uno abierto o el usuario empieza otro incidente; buscar a la persona con `search_persons` y usar su `personId` (o `newPerson` si el usuario confirma que no existe); motivos solo de `get_ban_options`; preguntar lo de `missing` de a poco; **nunca decir que el ban se creó** ni pedir que escriba "confirm": el botón aparece solo.
+- [ ] **Step 3:** Agregar herramientas y la sección de prompt `Creating a ban` (rol: "You are a note-taker, like a police officer taking a statement"):
+  - Cuando el usuario cuenta un incidente: llamar `get_ban_draft`; buscar a la persona con `search_persons` (nombres parecidos se confirman como siempre); llamar `get_ban_options`; y crear el borrador con **todo** lo que se pueda sacar del relato en una sola llamada (`start_ban_draft`), o actualizarlo (`update_ban_draft`) si es el mismo incidente.
+  - `incidentReport`: en inglés, tercera persona, objetivo, en orden cronológico, solo con hechos contados (incluir día y hora del incidente si se dijeron). Lo mismo para `peopleInvolved`, `actionTaken` y `policeNotifiedEvent`. Traducir si el usuario habló en otro idioma.
+  - Motivos: solo de `get_ban_options`, los que correspondan a lo contado.
+  - No inventar `incidentNumber` ni `endingDate`: si faltan, preguntarlos juntos en una sola pregunta corta, en el idioma del usuario, junto con cualquier otro dato de `missing`.
+  - Una corrección en lenguaje libre actualiza el borrador; el reporte se reescribe entero incorporando la corrección.
+  - El borrador se muestra solo (no copiarlo en la respuesta); **nunca decir que el ban se creó** ni pedir que escriba "confirm": el botón aparece solo.
 - [ ] **Step 4:** Run `suite.sh`. Expected: TODO OK.
 - [ ] **Step 5:** Commit `feat(agent): ban draft tools for the Telegram agent`.
 
@@ -160,7 +173,7 @@ Pruebas de nodos en el scratchpad con el mismo patrón que `test_incoming.js` / 
 
 **Files:** Modify: `n8n/telegram-agent.json` (Code `Confirm similar names`)
 
-- [ ] **Step 1: Tests que fallan** (`test_buttons.js`): si la última observación de una herramienta de borrador tiene `canConfirm: true`, la salida es `reply = summary` (texto del back) y `buttons = [{text:'✅ Confirm', data:'c:en:<id>:<v>'}, {text:'✖ Cancel', data:'x:en:<id>'}]` (`es`: `✅ Confirmar`, `✖ Cancelar`); con `canConfirm: false` no hay botones de borrador; un draftId que no es UUID → sin botones.
+- [ ] **Step 1: Tests que fallan** (`test_buttons.js`): si hubo una herramienta de borrador, la última observación manda: con `canConfirm: false`, `reply = summary + '\n\n' + respuesta del modelo` (las preguntas) y sin botones de borrador; con `canConfirm: true`, `reply = summary + '\n\nCheck the draft and tap Confirm to save it.'` y `buttons = [{text:'✅ Confirm', data:'c:<lang>:<id>:<v>'}, {text:'✖ Cancel', data:'x:<lang>:<id>'}]` (siempre en inglés, como el borrador); un draftId que no es UUID → sin botones; sin herramienta de borrador, todo como hoy.
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3:** Implementar en `Confirm similar names` (tiene prioridad sobre botones de personas/notice).
 - [ ] **Step 4:** Run `suite.sh`. Expected: TODO OK.
@@ -190,7 +203,7 @@ Pruebas de nodos en el scratchpad con el mismo patrón que `test_incoming.js` / 
 
 - [ ] **Step 1:** Publicar en el workflow dev (`push_agent.py none`). Probar en @royal_bans_dev_bot, con un usuario MANAGER de dev:
   1. Incidente por texto de una persona existente → preguntas por lo que falta → resumen con Confirm/Cancel → Confirm → ban pendiente en la web con historial `channel: telegram`.
-  2. Lo mismo por audio y en español.
+  2. El mismo incidente contado de corrido por audio en español → borrador y reporte en inglés, fiel a lo contado; las preguntas del bot en español; una corrección libre ("también rompió un vaso") reescribe el reporte.
   3. Persona que no existe → `(new person)` en el resumen → Confirm crea persona y ban.
   4. Número de incidente repetido → error, corregir, Confirm OK.
   5. Corregir un dato después del resumen y tocar el Confirm viejo → rechazo.
