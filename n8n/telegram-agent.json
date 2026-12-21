@@ -2838,7 +2838,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1880,
+        2100,
         60
       ],
       "parameters": {
@@ -2897,7 +2897,7 @@
         "resource": "message",
         "operation": "deleteMessage",
         "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
-        "messageId": "={{ (() => { const w = $('Wait message').isExecuted ? $('Wait message').first().json : $('Wait for draft').isExecuted ? $('Wait for draft').first().json : null; return w ? (w.result?.message_id ?? w.message_id ?? '') : ''; })() }}"
+        "messageId": "={{ (() => { const w = ['Wait message', 'Wait for draft', 'Wait early'].filter((n) => $(n).isExecuted).map((n) => $(n).first().json)[0]; return w ? (w.result?.message_id ?? w.message_id ?? '') : ''; })() }}"
       },
       "credentials": {
         "telegramApi": {
@@ -2947,6 +2947,66 @@
       "parameters": {
         "errorType": "errorMessage",
         "errorMessage": "={{ (() => { const step = ['Confirm similar names', 'Language', 'Parse ID', 'Parse voice', 'Audio file name'].find((s) => $(s).isExecuted) || 'unknown step'; return '\"' + step + '\" failed: ' + String($json.error?.message ?? $json.error ?? 'unknown').slice(0, 300); })() }}"
+      }
+    },
+    {
+      "id": "20155f88-0775-5ff2-b4f5-21876100f54b",
+      "name": "Wait early",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        -140
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ $('Incoming').first().json.callback?.lang === 'es' ? '⏳ Estoy en eso, un momento…' : '⏳ Working on it, one moment…' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "3077229f-29b1-5cbe-bd0e-90302d5fd965",
+      "name": "Wait not sent?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1880,
+        60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "23e37090-fc7c-50fa-b830-2a8578025fe9",
+              "leftValue": "={{ !$('Wait early').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       }
     }
   ],
@@ -3421,7 +3481,7 @@
         ],
         [
           {
-            "node": "Typing",
+            "node": "Wait early",
             "type": "main",
             "index": 0
           },
@@ -3725,7 +3785,7 @@
             "index": 0
           },
           {
-            "node": "Wait message",
+            "node": "Wait not sent?",
             "type": "main",
             "index": 0
           }
@@ -3837,7 +3897,7 @@
         ],
         [
           {
-            "node": "Typing",
+            "node": "Wait early",
             "type": "main",
             "index": 0
           },
@@ -3882,7 +3942,7 @@
             "index": 0
           },
           {
-            "node": "Typing",
+            "node": "Wait early",
             "type": "main",
             "index": 0
           },
@@ -4003,6 +4063,61 @@
       ]
     },
     "Unexpected error": {
+      "main": [
+        [
+          {
+            "node": "Delete wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait early": {
+      "main": [
+        [
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait not sent?": {
+      "main": [
+        [
+          {
+            "node": "Wait message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input not usable": {
+      "main": [
+        [
+          {
+            "node": "Delete wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo error": {
+      "main": [
+        [
+          {
+            "node": "Delete wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice error": {
       "main": [
         [
           {
