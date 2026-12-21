@@ -24,7 +24,10 @@ export function dropUnsaid(
   const out = { ...input };
   if (
     typeof out.incidentNumber === 'number' &&
-    !new RegExp(String.raw`(^|\D)${out.incidentNumber}(\D|$)`).test(said)
+    // Suelto: "E12345" (el evento de la policía) no es el incidente 12345
+    !new RegExp(
+      String.raw`(^|[^0-9A-Za-z])${out.incidentNumber}([^0-9A-Za-z]|$)`,
+    ).test(said)
   ) {
     delete out.incidentNumber;
   }
