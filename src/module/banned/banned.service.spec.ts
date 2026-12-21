@@ -8,6 +8,9 @@ import { BannedPlace } from 'src/shared/entities/bannedPlace.entity';
 import { Place } from 'src/shared/entities/place.entity';
 import { BannedHistory } from 'src/shared/entities/bannedHistory.entity';
 import { UserService } from '../user/user.service';
+import { HttpService } from '@nestjs/axios';
+import { PersonPlaceAccess } from 'src/shared/entities/personPlaceAccess.entity';
+import { PlaceSettings } from 'src/shared/entities/placeSettings.entity';
 import { ForbiddenException, NotFoundException, ConflictException } from '@nestjs/common';
 import { UserRole } from '../user/user.entity';
 
@@ -50,6 +53,9 @@ describe('BannedService - addViolation', () => {
         { provide: getRepositoryToken(Place), useValue: placeRepo },
         { provide: getRepositoryToken(BannedHistory), useValue: historyRepo },
         { provide: UserService, useValue: userService },
+        { provide: getRepositoryToken(PersonPlaceAccess), useValue: createMockRepo<PersonPlaceAccess>() },
+        { provide: getRepositoryToken(PlaceSettings), useValue: createMockRepo<PlaceSettings>() },
+        { provide: HttpService, useValue: { post: jest.fn() } },
       ],
     }).compile();
 
@@ -128,6 +134,9 @@ describe('BannedService - create guard for existing active ban in user place', (
         { provide: getRepositoryToken(Place), useValue: placeRepo },
         { provide: getRepositoryToken(BannedHistory), useValue: historyRepo },
         { provide: UserService, useValue: userService },
+        { provide: getRepositoryToken(PersonPlaceAccess), useValue: createMockRepo<PersonPlaceAccess>() },
+        { provide: getRepositoryToken(PlaceSettings), useValue: createMockRepo<PlaceSettings>() },
+        { provide: HttpService, useValue: { post: jest.fn() } },
       ],
     }).compile();
 
@@ -145,6 +154,14 @@ describe('BannedService - create guard for existing active ban in user place', (
       getOne: jest.fn().mockResolvedValue({ id: 'banExisting' }),
     };
     (bannedRepo as any).createQueryBuilder = jest.fn().mockReturnValue(qbMock);
+    (placeRepo as any).find = jest.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+    const placeQb: any = {
+      leftJoinAndSelect: () => placeQb,
+      where: () => placeQb,
+      andWhere: () => placeQb,
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+    (bannedPlaceRepo as any).createQueryBuilder = jest.fn().mockReturnValue(placeQb);
 
     await expect(
       service.create(
@@ -173,6 +190,14 @@ describe('BannedService - create guard for existing active ban in user place', (
       getOne: jest.fn().mockResolvedValue(null),
     };
     (bannedRepo as any).createQueryBuilder = jest.fn().mockReturnValue(qbMock);
+    (placeRepo as any).find = jest.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+    const placeQb: any = {
+      leftJoinAndSelect: () => placeQb,
+      where: () => placeQb,
+      andWhere: () => placeQb,
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+    (bannedPlaceRepo as any).createQueryBuilder = jest.fn().mockReturnValue(placeQb);
 
     // Minimal save path dependencies
     (placeRepo as any).find = jest.fn().mockResolvedValue([{ id: 'p2' }] as any);
@@ -198,6 +223,35 @@ describe('BannedService - create guard for existing active ban in user place', (
     );
     expect(result.id).toBe('newBan');
   });
+
+  it('registra el canal telegram en el historial de creación', async () => {
+    userService.findById.mockResolvedValue({ id: 'm1', role: UserRole.MANAGER, placeId: 'p1', place: { city: 'Foo' } });
+    personRepo.findOne!.mockResolvedValue({ id: 'person1' } as Person);
+    const qbMock: any = { leftJoin: () => qbMock, where: () => qbMock, andWhere: () => qbMock, getOne: jest.fn().mockResolvedValue(null) };
+    (bannedRepo as any).createQueryBuilder = jest.fn().mockReturnValue(qbMock);
+    const placeQb: any = { leftJoinAndSelect: () => placeQb, where: () => placeQb, andWhere: () => placeQb, getMany: jest.fn().mockResolvedValue([]) };
+    (bannedPlaceRepo as any).createQueryBuilder = jest.fn().mockReturnValue(placeQb);
+    (placeRepo as any).find = jest.fn().mockResolvedValue([{ id: 'p2' }]);
+    (bannedPlaceRepo as any).save = jest.fn().mockResolvedValue([]);
+    (bannedPlaceRepo as any).create = jest.fn().mockImplementation((x: any) => x);
+    (bannedRepo as any).create = jest.fn().mockImplementation((x: any) => ({ id: 'newBan', ...x }));
+    (bannedRepo as any).save = jest.fn().mockImplementation(async (x: any) => x);
+    (historyRepo as any).save = jest.fn();
+    (historyRepo as any).create = jest.fn().mockImplementation((x: any) => x);
+    const dto = {
+      personId: 'person1',
+      incidentNumber: 1,
+      startingDate: new Date().toISOString(),
+      endingDate: new Date(Date.now() + 86400000).toISOString(),
+      motive: [],
+      policeNotified: false,
+      placeIds: ['p2'],
+    } as any;
+
+    await service.create(dto, 'm1', 'telegram');
+    expect((historyRepo as any).create.mock.calls[0][0].details.channel).toBe('telegram');
+
+    await service.create(dto, 'm1');
+    expect((historyRepo as any).create.mock.calls[1][0].details).not.toHaveProperty('channel');
+  });
 });
-
-

@@ -35,6 +35,7 @@ BAN_NOTICE_SECRET=secreto_compartido_con_n8n
 BACKEND_PUBLIC_URL=https://api.example.com
 BAN_NOTICE_DRIVE_FOLDER_ID=id_de_la_carpeta_de_drive_del_entorno
 BAN_NOTICE_BACKFILL_URL=https://n8n.example.com/webhook/banNoticeBackfill
+AGENT_SECRET=secreto_del_agente_distinto_por_entorno
 ```
 
 ## Barring notices (n8n + Google Drive)
@@ -60,6 +61,13 @@ NODE_ENV=production npm run backfill:ban-notices -- --apply --confirm-production
 ```
 
 Se niega a correr sin `BAN_NOTICE_DRIVE_FOLDER_ID`, y si apunta a la carpeta de producción exige `--confirm-production`.
+
+## Agente de Telegram (n8n)
+
+- `AGENT_SECRET`: secreto que n8n manda en el header `x-agent-secret` a los endpoints `/agent/...`. Distinto en dev y prod, y con el mismo valor en la credencial de n8n del entorno. Sin esta variable, `/agent` responde siempre 401.
+- Antes de desplegar en producción correr `src/db/migrations/010-add-user-phone-telegram.sql`.
+- Los tokens de los bots de Telegram y la API key de OpenAI viven solo en las credenciales de n8n.
+- Workflow e instrucciones: `n8n/README.md`.
 
 ## Obtener Variables de Supabase
 

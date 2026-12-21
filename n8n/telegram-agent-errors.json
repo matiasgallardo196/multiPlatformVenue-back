@@ -1,0 +1,64 @@
+{
+  "name": "Telegram agent errors (dev)",
+  "nodes": [
+    {
+      "id": "2965459c-4488-5b02-a728-83f92d792257",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "021826e7-8088-52c6-92d0-750f34828c83",
+      "name": "Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "ADMIN_CHAT_ID",
+        "text": "={{ (() => { const x = $json.execution || {}; const at = x.lastNodeExecuted && x.lastNodeExecuted !== 'Fail execution' ? ' failed at \"' + x.lastNodeExecuted + '\"' : ''; const msg = String(x.error?.message || 'unknown error').slice(0, 300); return ('⚠️ ' + ($json.workflow?.name || 'Telegram agent') + at + ': ' + msg).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); })() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}
