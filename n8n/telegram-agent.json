@@ -1374,7 +1374,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1860,
+        2100,
         1300
       ],
       "id": "33effc0a-29b7-4f34-98b3-6015783d728c",
@@ -1397,7 +1397,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2100,
+        2340,
         1300
       ],
       "id": "f7b4003f-5452-461e-b471-139d977616ac"
@@ -1416,7 +1416,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2100,
+        2340,
         1480
       ],
       "id": "33511925-3503-4f0c-9eb9-a6d6c6872d4e",
@@ -1429,6 +1429,19 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "// OpenAI no acepta la extensión .oga que Telegram usa para las notas de voz;\n// el contenido es OGG/Opus, así que basta con llamarlo .ogg.\nconst item = $input.first();\nconst file = item.binary.data;\nfile.fileName = String(file.fileName || 'voice.ogg').replace(/\\.oga$/i, '.ogg');\nif (/^oga$/i.test(file.fileExtension || '')) file.fileExtension = 'ogg';\nreturn [item];\n"
+      },
+      "name": "Audio file name",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1860,
+        1300
+      ],
+      "id": "1a26f6c0-60cc-4b04-a3c0-a812ab3f93c4"
     }
   ],
   "connections": {
@@ -1860,7 +1873,7 @@
       "main": [
         [
           {
-            "node": "Transcribe",
+            "node": "Audio file name",
             "type": "main",
             "index": 0
           }
@@ -1915,6 +1928,17 @@
         [
           {
             "node": "Input not usable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio file name": {
+      "main": [
+        [
+          {
+            "node": "Transcribe",
             "type": "main",
             "index": 0
           }
