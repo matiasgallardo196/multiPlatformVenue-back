@@ -723,7 +723,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2280,
+        2520,
         300
       ],
       "parameters": {
@@ -991,6 +991,31 @@
       "parameters": {
         "rules": {
           "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "48ae6b70-766b-4e13-ac27-e6d9ad0c460b",
+                    "leftValue": "={{ !!$('Incoming').first().json.callback }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "button"
+            },
             {
               "conditions": {
                 "options": {
@@ -1456,6 +1481,600 @@
         300
       ],
       "id": "23ad3fb7-b4e2-4051-8646-2a273e281b5e"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "529f4e2a-ba28-4e8b-8d34-717dac292afa",
+                    "leftValue": "={{ Math.min($json.output.buttons?.length || 0, 5) }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "0"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b138752e-4eef-4c14-add7-3288bcdbbd91",
+                    "leftValue": "={{ Math.min($json.output.buttons?.length || 0, 5) }}",
+                    "rightValue": 1,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "1"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "15653084-1e22-4531-abee-8a2669987664",
+                    "leftValue": "={{ Math.min($json.output.buttons?.length || 0, 5) }}",
+                    "rightValue": 2,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "2"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5bafa4a3-7d58-417e-806f-717a071f2b00",
+                    "leftValue": "={{ Math.min($json.output.buttons?.length || 0, 5) }}",
+                    "rightValue": 3,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "3"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2e3595d8-bf42-4e8d-8075-9a349eb319a3",
+                    "leftValue": "={{ Math.min($json.output.buttons?.length || 0, 5) }}",
+                    "rightValue": 4,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "4"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "da0d7a3e-a2fc-4d61-8ae9-ff0f5128ca4b",
+                    "leftValue": "={{ Math.min($json.output.buttons?.length || 0, 5) }}",
+                    "rightValue": 5,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "5"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Buttons?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2280,
+        300
+      ],
+      "id": "82af7e87-ef40-4d68-a4d0-f2a1d0ad6632"
+    },
+    {
+      "id": "874b9c95-e8a7-408b-87db-807fca20dc5c",
+      "name": "Reply 1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2520,
+        440
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ $json.output.reply.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[0].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[0].data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "3ef8932b-679b-4644-b432-f7ff7a394682",
+      "name": "Reply 2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2520,
+        580
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ $json.output.reply.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[0].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[0].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[1].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[1].data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "282c9ec9-5121-48aa-8843-2ceefabde1ad",
+      "name": "Reply 3",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2520,
+        720
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ $json.output.reply.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[0].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[0].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[1].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[1].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[2].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[2].data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "356c0d9e-e50c-49a3-abb2-9629b4d38984",
+      "name": "Reply 4",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2520,
+        860
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ $json.output.reply.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[0].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[0].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[1].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[1].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[2].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[2].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[3].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[3].data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "28123a95-baff-4321-b788-692cd1d76fe1",
+      "name": "Reply 5",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2520,
+        1000
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ $json.output.reply.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[0].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[0].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[1].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[1].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[2].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[2].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[3].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[3].data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.output.buttons[4].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.output.buttons[4].data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Incoming').first().json.callback.id }}",
+        "additionalFields": {}
+      },
+      "name": "Answer button",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        -20
+      ],
+      "id": "c444b8ce-cffa-4afe-9533-901af2415b58",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ac44a48d-5ba1-4351-be89-cc26296d4f52",
+              "leftValue": "={{ $('Incoming').first().json.callback.kind }}",
+              "rightValue": "invalid",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Button usable?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1840,
+        120
+      ],
+      "id": "6202e5ef-e3c2-4163-bc5c-fc16096c117f"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "messageId": "={{ $('Incoming').first().json.callback.messageId }}",
+        "text": "={{ $('Incoming').first().json.callback.originalText + '\\n\\n→ ' + $('Incoming').first().json.callback.label }}",
+        "replyMarkup": "none",
+        "additionalFields": {}
+      },
+      "name": "Close buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2080,
+        -20
+      ],
+      "id": "97af7a7d-556b-4c52-b976-6896989867b5",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -1735,7 +2354,7 @@
             "index": 0
           },
           {
-            "node": "Reply",
+            "node": "Buttons?",
             "type": "main",
             "index": 0
           }
@@ -1755,6 +2374,18 @@
     },
     "Message kind": {
       "main": [
+        [
+          {
+            "node": "Answer button",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Button usable?",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Typing",
@@ -1964,6 +2595,153 @@
         [
           {
             "node": "Private chat?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 1": {
+      "main": [
+        [
+          {
+            "node": "Photos to send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notice requested?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 2": {
+      "main": [
+        [
+          {
+            "node": "Photos to send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notice requested?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 3": {
+      "main": [
+        [
+          {
+            "node": "Photos to send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notice requested?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 4": {
+      "main": [
+        [
+          {
+            "node": "Photos to send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notice requested?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 5": {
+      "main": [
+        [
+          {
+            "node": "Photos to send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notice requested?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buttons?": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button usable?": {
+      "main": [
+        [
+          {
+            "node": "Close buttons",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Agent",
             "type": "main",
             "index": 0
           }
