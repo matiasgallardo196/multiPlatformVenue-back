@@ -1002,7 +1002,7 @@
                 "conditions": [
                   {
                     "id": "48ae6b70-766b-4e13-ac27-e6d9ad0c460b",
-                    "leftValue": "={{ !!$('Incoming').first().json.callback && !['confirm', 'cancel'].includes($('Incoming').first().json.callback.kind) }}",
+                    "leftValue": "={{ !!$('Incoming').first().json.callback && !['confirm', 'cancel', 'addPhoto', 'lookupPhoto'].includes($('Incoming').first().json.callback.kind) }}",
                     "rightValue": "",
                     "operator": {
                       "type": "boolean",
@@ -1102,7 +1102,7 @@
                 "conditions": [
                   {
                     "id": "3fde1d29-abc0-49fb-b810-14f53879e496",
-                    "leftValue": "={{ ['confirm', 'cancel'].includes($('Incoming').first().json.callback?.kind) }}",
+                    "leftValue": "={{ ['confirm', 'cancel', 'addPhoto', 'lookupPhoto'].includes($('Incoming').first().json.callback?.kind) }}",
                     "rightValue": "",
                     "operator": {
                       "type": "boolean",
@@ -1496,7 +1496,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Un toque de botón (callback_query) se convierte en un mensaje equivalente,\n// así el resto del workflow trata igual un toque que un mensaje escrito.\n// El botón solo trae un id; el back revisa los permisos de quien lo tocó.\nconst update = $input.first().json;\nconst cq = update.callback_query;\nif (!cq) return [{ json: { message: update.message, callback: null } }];\n\nconst original = cq.message || {};\nconst data = String(cq.data || '');\nconst UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';\nconst m = data.match(new RegExp(`^([pn]):([a-z]{2}):(${UUID})$`));\n// Botones del borrador de ban: van directo al back, sin el agente.\nconst confirm = data.match(new RegExp(`^c:([a-z]{2}):(${UUID}):([1-9][0-9]{0,8})$`));\nconst cancel = data.match(new RegExp(`^x:([a-z]{2}):(${UUID})$`));\nconst draftTap = confirm || cancel;\nconst button = (original.reply_markup?.inline_keyboard || []).flat().find((b) => b.callback_data === data);\nconst label = String(button?.text || '').replace(/\"/g, \"'\").slice(0, 100);\nconst lang = m ? m[2] : draftTap ? draftTap[1] : 'en';\nlet language = 'English';\ntry { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || 'English'; } catch {}\n\nlet kind = 'invalid';\nlet text = '';\nif (m?.[1] === 'p') {\n  kind = 'person';\n  text = `Button: the user picked \"${label}\" (personId ${m[3]}). Reply in ${language}.`;\n} else if (m?.[1] === 'n') {\n  kind = 'notice';\n  text = `Button: the user asked for the barring notice of ban ${m[3]}. Reply in ${language}.`;\n} else if (draftTap) {\n  kind = confirm ? 'confirm' : 'cancel';\n}\n\nreturn [{ json: {\n  message: { message_id: original.message_id, chat: original.chat, from: cq.from, date: original.date, text },\n  callback: { id: cq.id, kind, lang, targetId: m ? m[3] : draftTap ? draftTap[2] : null, version: confirm ? Number(confirm[3]) : null, label, messageId: original.message_id, originalText: original.text || '' },\n} }];\n"
+        "jsCode": "// Un toque de botón (callback_query) se convierte en un mensaje equivalente,\n// así el resto del workflow trata igual un toque que un mensaje escrito.\n// El botón solo trae un id; el back revisa los permisos de quien lo tocó.\nconst update = $input.first().json;\nconst cq = update.callback_query;\nif (!cq) return [{ json: { message: update.message, callback: null } }];\n\nconst original = cq.message || {};\nconst data = String(cq.data || '');\nconst UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';\nconst m = data.match(new RegExp(`^([pn]):([a-z]{2}):(${UUID})$`));\n// Botones del borrador de ban: van directo al back, sin el agente.\nconst confirm = data.match(new RegExp(`^c:([a-z]{2}):(${UUID}):([1-9][0-9]{0,8})$`));\nconst cancel = data.match(new RegExp(`^x:([a-z]{2}):(${UUID})$`));\nconst draftTap = confirm || cancel;\n// Foto con borrador abierto: el bot preguntó respondiendo a la foto, que viene en reply_to_message.\nconst addPhoto = data.match(new RegExp(`^f:y:([a-z]{2}):(${UUID})$`));\nconst lookupPhoto = data.match(/^f:n:([a-z]{2})$/);\nconst photoMsg = original.reply_to_message || {};\nconst IMAGE = /^image\\/(jpeg|png|webp)$/;\nconst photoFile = photoMsg.photo?.length\n  ? { fileId: photoMsg.photo[photoMsg.photo.length - 1].file_id, mimeType: 'image/jpeg' }\n  : IMAGE.test(photoMsg.document?.mime_type || '')\n    ? { fileId: photoMsg.document.file_id, mimeType: photoMsg.document.mime_type }\n    : null;\nconst button = (original.reply_markup?.inline_keyboard || []).flat().find((b) => b.callback_data === data);\nconst label = String(button?.text || '').replace(/\"/g, \"'\").slice(0, 100);\nconst photoTap = (addPhoto || lookupPhoto) && photoFile ? addPhoto || lookupPhoto : null;\nconst lang = m ? m[2] : draftTap ? draftTap[1] : photoTap ? photoTap[1] : 'en';\nlet language = 'English';\ntry { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || 'English'; } catch {}\n\nlet kind = 'invalid';\nlet text = '';\nif (m?.[1] === 'p') {\n  kind = 'person';\n  text = `Button: the user picked \"${label}\" (personId ${m[3]}). Reply in ${language}.`;\n} else if (m?.[1] === 'n') {\n  kind = 'notice';\n  text = `Button: the user asked for the barring notice of ban ${m[3]}. Reply in ${language}.`;\n} else if (draftTap) {\n  kind = confirm ? 'confirm' : 'cancel';\n} else if (photoTap) {\n  kind = addPhoto ? 'addPhoto' : 'lookupPhoto';\n}\n\n// \"Es una consulta\": sigue como la foto original, con su pie\nconst message = kind === 'lookupPhoto'\n  ? { ...photoMsg, chat: photoMsg.chat || original.chat, from: cq.from }\n  : { message_id: original.message_id, chat: original.chat, from: cq.from, date: original.date, text };\nreturn [{ json: {\n  message,\n  callback: { id: cq.id, kind, lang, targetId: m ? m[3] : draftTap ? draftTap[2] : addPhoto && photoFile ? addPhoto[2] : null, version: confirm ? Number(confirm[3]) : null, ...(kind === 'addPhoto' ? photoFile : {}), label, messageId: original.message_id, originalText: original.text || '' },\n} }];\n"
       },
       "name": "Incoming",
       "type": "n8n-nodes-base.code",
@@ -2284,8 +2284,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1840,
-        1040
+        2080,
+        1480
       ],
       "parameters": {
         "method": "POST",
@@ -2340,8 +2340,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2080,
-        1040
+        2320,
+        1480
       ],
       "id": "8abeca05-d491-49fd-a0b9-170937394923",
       "credentials": {
@@ -2358,14 +2358,363 @@
       "type": "@n8n/n8n-nodes-langchain.memoryManager",
       "typeVersion": 1.1,
       "position": [
-        2320,
-        1040
+        2560,
+        1480
       ],
       "onError": "continueRegularOutput",
       "parameters": {
         "mode": "delete",
         "deleteMode": "all"
       }
+    },
+    {
+      "id": "933e0c16-3b25-4021-99da-d990dd97b146",
+      "name": "Get draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        1300
+      ],
+      "parameters": {
+        "url": "={{ $('Config').first().json.backUrl }}/agent/drafts/current",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-telegram-user-id",
+              "value": "={{ $('Incoming').first().json.message.from.id }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "Agent secret (back) – DEV"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1bfa4ba-9d82-486b-ae32-fe74699add27",
+              "leftValue": "={{ $json.statusCode === 200 && !!$json.body?.draftId && $json.body?.canAddPhotos === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Draft open?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2080,
+        1300
+      ],
+      "id": "69c85d60-5139-4c26-9d3e-34368fb80634"
+    },
+    {
+      "id": "d3db217c-197b-43cd-a19d-1b3543a0762a",
+      "name": "Ask photo use",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2320,
+        1180
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "text": "={{ (() => { const line = String($json.body.summary || '').split('\\n').find((l) => l.startsWith('Person: ')); const person = line ? line.slice(8).trim() : ''; return person && person !== 'MISSING' ? `Add this photo to ${person}?` : 'Add this photo to the person in the ban draft?'; })() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ $('Incoming').first().json.message.message_id }}"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📷 Add to the person",
+                    "additionalFields": {
+                      "callback_data": "={{ 'f:y:en:' + $json.body.draftId }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🔎 It's for a lookup",
+                    "additionalFields": {
+                      "callback_data": "f:n:en"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9db03b8c-06c6-43b5-b637-8b1569266297",
+                    "leftValue": "={{ ['confirm', 'cancel'].includes($('Incoming').first().json.callback.kind) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "action"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "13c3cf3a-e783-4046-bb71-fb72033e4673",
+                    "leftValue": "={{ $('Incoming').first().json.callback.kind === 'addPhoto' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "add photo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e3c73132-da44-4320-b327-51957c2a73ca",
+                    "leftValue": "={{ $('Incoming').first().json.callback.kind === 'lookupPhoto' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "lookup"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Draft tap",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1840,
+        1600
+      ],
+      "id": "747cc8a1-d661-4904-a3b9-15b983f92f7c"
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $('Incoming').first().json.callback.fileId }}",
+        "download": true
+      },
+      "name": "Download draft photo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2080,
+        1720
+      ],
+      "id": "1e2df161-f2da-438e-acd0-33490fc863f7",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Telegram puede mandar la foto sin tipo: el back solo acepta JPEG, PNG o WebP.\nconst item = $input.first();\nconst mimeType = $('Incoming').first().json.callback.mimeType || 'image/jpeg';\nreturn [{ json: item.json, binary: { data: { ...item.binary.data, mimeType } } }];"
+      },
+      "name": "Photo for draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        1660
+      ],
+      "id": "46f18b14-cc7b-449e-90da-971e8408b399",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "4c5b2396-85fb-46da-8f28-dbf5a534ae7b",
+      "name": "Add draft photo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2560,
+        1660
+      ],
+      "parameters": {
+        "url": "={{ $('Config').first().json.backUrl }}/agent/drafts/{{ $('Incoming').first().json.callback.targetId }}/photos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-telegram-user-id",
+              "value": "={{ $('Incoming').first().json.message.from.id }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "photo",
+              "inputDataFieldName": "data"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "Agent secret (back) – DEV"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "messageId": "={{ $('Incoming').first().json.callback.messageId }}",
+        "text": "={{ (() => {\n  const { statusCode, body } = $json;\n  const message = Array.isArray(body?.message) ? body.message.join('; ') : body?.message;\n  const count = String(body?.summary || '').match(/Photos: (\\d+) to add/);\n  const result = statusCode >= 200 && statusCode < 300\n    ? `Photo added to the ban draft${count ? ` (${count[1]} of 5)` : ''}.`\n    : statusCode >= 400 && statusCode < 500 && message ? message\n    : \"I couldn't add the photo. Please try again.\";\n  const end = '\\n\\n→ ' + result;\n  return $('Incoming').first().json.callback.originalText.slice(0, Math.max(0, 4096 - end.length)) + end;\n})() }}",
+        "replyMarkup": "none",
+        "additionalFields": {}
+      },
+      "name": "Photo result",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2800,
+        1720
+      ],
+      "id": "ed9fea6b-f142-4296-8834-4417ffcc82e3",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -2696,12 +3045,7 @@
         ],
         [
           {
-            "node": "Typing",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Download photo",
+            "node": "Get draft",
             "type": "main",
             "index": 0
           }
@@ -2720,7 +3064,7 @@
             "index": 0
           },
           {
-            "node": "Draft action",
+            "node": "Draft tap",
             "type": "main",
             "index": 0
           }
@@ -3127,6 +3471,115 @@
         [
           {
             "node": "Forget draft chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get draft": {
+      "main": [
+        [
+          {
+            "node": "Draft open?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft open?": {
+      "main": [
+        [
+          {
+            "node": "Ask photo use",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Download photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft tap": {
+      "main": [
+        [
+          {
+            "node": "Draft action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download draft photo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Close buttons",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Download photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download draft photo": {
+      "main": [
+        [
+          {
+            "node": "Photo for draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Photo result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo for draft": {
+      "main": [
+        [
+          {
+            "node": "Add draft photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add draft photo": {
+      "main": [
+        [
+          {
+            "node": "Photo result",
             "type": "main",
             "index": 0
           }
