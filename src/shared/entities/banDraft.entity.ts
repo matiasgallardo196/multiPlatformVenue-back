@@ -30,6 +30,8 @@ export interface BanDraftData {
   startingDate?: string | null;
   endingDate?: string | null;
   motive?: string[] | null;
+  /** Texto libre de "Other serious misconduct": siempre, con el detalle de lo que pasó. */
+  otherReasons?: string | null;
   incidentReport?: string | null;
   peopleInvolved?: string | null;
   actionTaken?: string | null;

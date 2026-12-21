@@ -119,6 +119,7 @@ describe('Agent drafts', () => {
     incidentNumber: 77,
     endingDate: '2099-06-01',
     motive: ['Physical or verbal assault'],
+    otherReasons: 'Punched a patron at the bar.',
     incidentReport: 'John Smith punched a patron at the bar.',
     policeNotified: false,
   };
@@ -214,6 +215,9 @@ describe('Agent drafts', () => {
       [royal, amaroo].map(({ id, name, city }) => ({ id, name, city })),
     );
     expect(res.body.motives).toContain('Theft or stealing');
+    // Va en su propio campo (otherReasons), no en la lista
+    expect(res.body.motives).not.toContain('Other serious misconduct');
+    expect(res.body.motives).toHaveLength(13);
   });
 
   it('un borrador nuevo usa hoy y el local del usuario, y lista lo que falta', async () => {
@@ -235,6 +239,7 @@ describe('Agent drafts', () => {
       'incident number',
       'ban end date',
       'reasons',
+      'other reasons (what happened)',
       'incident report',
       'whether police were notified',
     ]);
@@ -585,6 +590,45 @@ describe('Agent drafts', () => {
       expect(res.body.problems).toContain(
         'Your user has no venue assigned, so you cannot create bans.',
       );
+    });
+  });
+
+  describe('otras razones (texto libre de la web)', () => {
+    it('al confirmar se guardan como "Other serious misconduct: <texto>"', async () => {
+      const { draftId } = (await post('/agent/drafts').send(full)).body;
+      const res = await post(`/agent/drafts/${draftId}/confirm`).send({
+        version: 1,
+      });
+      expect(res.status).toBe(201);
+      expect(bannedService.create.mock.calls[0][0].motive).toEqual([
+        'Physical or verbal assault',
+        'Other serious misconduct: Punched a patron at the bar.',
+      ]);
+    });
+
+    it('un "Other serious misconduct: ..." en los motivos pasa a otras razones', async () => {
+      const { otherReasons, ...rest } = full;
+      const res = await post('/agent/drafts').send({
+        ...rest,
+        motive: [
+          'Theft or stealing',
+          'Other serious misconduct: Took a bottle',
+        ],
+      });
+      expect(res.body.problems).toEqual([]);
+      expect(drafts.rows[0].data).toMatchObject({
+        motive: ['Theft or stealing'],
+        otherReasons: 'Took a bottle',
+      });
+    });
+
+    it('un "Other serious misconduct" solo no es un motivo desconocido', async () => {
+      const res = await post('/agent/drafts').send({
+        ...full,
+        motive: ['Theft or stealing', 'Other serious misconduct'],
+      });
+      expect(res.body.problems).toEqual([]);
+      expect(drafts.rows[0].data.motive).toEqual(['Theft or stealing']);
     });
   });
 });

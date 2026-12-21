@@ -7,6 +7,7 @@ const complete = (): DraftSummaryInput => ({
     startingDate: '2026-12-21',
     endingDate: '2027-06-21',
     motive: ['Physical or verbal assault'],
+    otherReasons: 'Punched a patron at the bar after being refused service.',
     incidentReport: 'At about 11 pm John Smith punched a patron at the bar.',
     policeNotified: false,
     placeIds: ['royal'],
@@ -39,6 +40,7 @@ describe('summarizeDraft', () => {
       'incident number',
       'ban end date',
       'reasons',
+      'other reasons (what happened)',
       'incident report',
       'whether police were notified',
     ]);
@@ -156,5 +158,22 @@ describe('summarizeDraft', () => {
       'Police notified: Yes, 20 December 2026 at 23:10, event E123',
     );
     expect(text).toContain('Photos: none');
+  });
+
+  it('los motivos de la lista y las otras razones van en líneas separadas', () => {
+    const { text } = summarizeDraft(complete());
+    expect(text).toContain('Reasons: Physical or verbal assault\n');
+    expect(text).toContain(
+      'Other reasons: Punched a patron at the bar after being refused service.\n',
+    );
+  });
+
+  it('sin otras razones no se puede confirmar', () => {
+    const input = complete();
+    input.data.otherReasons = '  ';
+    const r = summarizeDraft(input);
+    expect(r.missing).toEqual(['other reasons (what happened)']);
+    expect(r.canConfirm).toBe(false);
+    expect(r.text).toContain('Other reasons: MISSING');
   });
 });
