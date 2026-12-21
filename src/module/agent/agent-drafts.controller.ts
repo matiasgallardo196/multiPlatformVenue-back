@@ -17,6 +17,10 @@ import { UserRole } from '../user/user.entity';
 import { AgentGuard, AgentMinRole } from './agent.guard';
 import { BanDraftService, DraftPhoto } from './ban-draft.service';
 import { BanDraftInputDto, ConfirmBanDraftDto } from './dto/ban-draft.dto';
+import { dropUnsaid, readSaid } from './said-filter';
+
+/** Mensaje del usuario que mandó n8n, para no guardar datos que no dijo. */
+const SAID_HEADER = 'x-agent-message';
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
@@ -39,13 +43,19 @@ export class AgentDraftsController {
   @AgentMinRole(UserRole.MANAGER)
   @Post('drafts')
   start(@Body() body: BanDraftInputDto, @Req() req: any) {
-    return this.drafts.start(req.user.userId, body);
+    return this.drafts.start(
+      req.user.userId,
+      dropUnsaid(body, readSaid(req.headers?.[SAID_HEADER])),
+    );
   }
 
   @AgentMinRole(UserRole.MANAGER)
   @Patch('drafts/current')
   update(@Body() body: BanDraftInputDto, @Req() req: any) {
-    return this.drafts.updateCurrent(req.user.userId, body);
+    return this.drafts.updateCurrent(
+      req.user.userId,
+      dropUnsaid(body, readSaid(req.headers?.[SAID_HEADER])),
+    );
   }
 
   /** Lo usa n8n con cada foto para saber si hay borrador abierto (STAFF recibe null). */
