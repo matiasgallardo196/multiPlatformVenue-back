@@ -3678,6 +3678,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Photo result",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
