@@ -1,11 +1,16 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { User } from '../../module/user/user.entity';
+import { Banned } from './banned.entity';
 
 export type BanDraftStatus = 'open' | 'confirmed' | 'cancelled' | 'expired';
 
@@ -39,7 +44,9 @@ export interface BanDraftData {
   createdPersonId?: string;
 }
 
+// Igual que la migración 011 (en dev TypeORM sincroniza la tabla desde acá)
 @Entity({ name: 'ban_drafts' })
+@Check(`"status" IN ('open', 'confirmed', 'cancelled', 'expired')`)
 @Index('ban_drafts_one_open_per_user', ['createdByUserId'], {
   unique: true,
   where: `"status" = 'open'`,
@@ -50,6 +57,10 @@ export class BanDraft {
 
   @Column({ type: 'uuid' })
   createdByUserId: string;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'createdByUserId' })
+  createdBy?: User;
 
   @Column({ type: 'varchar', length: 16, default: 'telegram' })
   channel: 'telegram';
@@ -65,6 +76,10 @@ export class BanDraft {
 
   @Column({ type: 'uuid', nullable: true })
   bannedId: string | null;
+
+  @ManyToOne(() => Banned, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'bannedId' })
+  banned?: Banned | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

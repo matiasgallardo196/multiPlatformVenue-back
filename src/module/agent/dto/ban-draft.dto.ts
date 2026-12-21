@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -11,6 +12,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -55,6 +57,7 @@ export class BanDraftInputDto {
   @IsOptional()
   @IsInt()
   @IsPositive()
+  @Max(2147483647)
   incidentNumber?: number | null;
 
   @IsOptional()
@@ -106,6 +109,7 @@ export class BanDraftInputDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
+  @ArrayUnique()
   @IsUUID(undefined, { each: true })
   placeIds?: string[] | null;
 }

@@ -27,6 +27,9 @@ const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PHOTOS = 5;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const VENUE_TIME_ZONE = 'Australia/Sydney';
+/** Solo para validar el ban antes de crear una persona nueva. */
+const PLACEHOLDER_PERSON_ID = '00000000-0000-4000-8000-000000000000';
+const CHANGE_ATTEMPTS = 5;
 
 export interface DraftView {
   draftId: string;
@@ -108,10 +111,9 @@ export class BanDraftService {
     userId: string,
     input: BanDraftInputDto,
   ): Promise<DraftView> {
-    const draft = await this.openDraft(userId);
-    if (!draft) throw new NotFoundException('No open ban draft.');
-    draft.data = this.merge(draft.data, input);
-    await this.touch(draft);
+    const draft = await this.change(userId, null, (current) =>
+      this.merge(current.data, input),
+    );
     return this.view(draft, userId);
   }
 
@@ -143,12 +145,15 @@ export class BanDraftService {
     }
 
     const url = await this.cloudinary.uploadImage(file);
-    draft.data = {
-      ...draft.data,
-      photoUrls: [...(draft.data.photoUrls ?? []), url],
-    };
-    await this.touch(draft);
-    return this.view(draft, userId);
+    // Varias fotos llegan a la vez (un álbum): cada una se agrega sobre la última versión
+    const updated = await this.change(userId, draftId, (current) => {
+      const photoUrls = current.data.photoUrls ?? [];
+      if (photoUrls.length >= MAX_PHOTOS) {
+        throw new BadRequestException(`Up to ${MAX_PHOTOS} photos.`);
+      }
+      return { ...current.data, photoUrls: [...photoUrls, url] };
+    });
+    return this.view(updated, userId);
   }
 
   /** Solo lo llama el botón Confirm (rama de n8n sin IA). */
@@ -177,6 +182,8 @@ export class BanDraftService {
     );
     if (!claimed.affected)
       throw new ConflictException('This draft is no longer open.');
+    // Lo que se guarde durante la creación tiene que mantener la reserva
+    draft.version = version + 1;
 
     try {
       return await this.createBan(draft, userId);
@@ -207,6 +214,36 @@ export class BanDraftService {
     const photos = data.photoUrls ?? [];
     let personId = data.personId ?? data.createdPersonId ?? null;
 
+    // Se valida antes de crear la persona, para no dejarla creada si el ban no es válido
+    const toDto = (id: string) =>
+      plainToInstance(CreateBannedDto, {
+        personId: id,
+        incidentNumber: data.incidentNumber,
+        startingDate: data.startingDate,
+        endingDate: data.endingDate,
+        motive: data.motive,
+        incidentReport: data.incidentReport,
+        peopleInvolved: data.peopleInvolved ?? undefined,
+        actionTaken: data.actionTaken ?? undefined,
+        policeNotified: data.policeNotified,
+        policeNotifiedDate: data.policeNotified
+          ? data.policeNotifiedDate
+          : undefined,
+        policeNotifiedTime: data.policeNotified
+          ? data.policeNotifiedTime
+          : undefined,
+        policeNotifiedEvent: data.policeNotified
+          ? data.policeNotifiedEvent
+          : undefined,
+        placeIds: data.placeIds,
+      });
+    const errors = await validate(toDto(personId ?? PLACEHOLDER_PERSON_ID));
+    if (errors.length) {
+      throw new BadRequestException(
+        errors.flatMap((e) => Object.values(e.constraints ?? {})).join('; '),
+      );
+    }
+
     if (!personId && data.newPerson) {
       const person = await this.personService.create(
         {
@@ -224,34 +261,8 @@ export class BanDraftService {
       draft.data = { ...data, createdPersonId: person.id };
       await this.drafts.save(draft);
     }
-
-    const dto = plainToInstance(CreateBannedDto, {
-      personId,
-      incidentNumber: data.incidentNumber,
-      startingDate: data.startingDate,
-      endingDate: data.endingDate,
-      motive: data.motive,
-      incidentReport: data.incidentReport,
-      peopleInvolved: data.peopleInvolved ?? undefined,
-      actionTaken: data.actionTaken ?? undefined,
-      policeNotified: data.policeNotified,
-      policeNotifiedDate: data.policeNotified
-        ? data.policeNotifiedDate
-        : undefined,
-      policeNotifiedTime: data.policeNotified
-        ? data.policeNotifiedTime
-        : undefined,
-      policeNotifiedEvent: data.policeNotified
-        ? data.policeNotifiedEvent
-        : undefined,
-      placeIds: data.placeIds,
-    });
-    const errors = await validate(dto);
-    if (errors.length) {
-      throw new BadRequestException(
-        errors.flatMap((e) => Object.values(e.constraints ?? {})).join('; '),
-      );
-    }
+    if (!personId) throw new BadRequestException('The draft has no person.');
+    const dto = toDto(personId);
 
     const banned = await this.bannedService.create(dto, userId, 'telegram');
 
@@ -297,6 +308,12 @@ export class BanDraftService {
     const user = await this.userService.findById(userId);
     const data = draft.data;
     const extraProblems: string[] = [];
+    // BannedService.create lo rechaza: el borrador lo avisa antes del Confirm
+    if (user && !isAdmin(user.role) && !user.placeId) {
+      extraProblems.push(
+        'Your user has no venue assigned, so you cannot create bans.',
+      );
+    }
 
     let person: {
       fullName: string;
@@ -424,10 +441,34 @@ export class BanDraftService {
     return draft;
   }
 
-  private async touch(draft: BanDraft) {
-    draft.version += 1;
-    draft.expiresAt = new Date(Date.now() + DRAFT_TTL_MS);
-    await this.drafts.save(draft);
+  /**
+   * Aplica un cambio sobre la última versión del borrador abierto. La escritura
+   * exige la versión leída: si otro pedido la cambió antes, se vuelve a leer.
+   */
+  private async change(
+    userId: string,
+    draftId: string | null,
+    apply: (draft: BanDraft) => BanDraftData,
+  ): Promise<BanDraft> {
+    for (let attempt = 0; attempt < CHANGE_ATTEMPTS; attempt++) {
+      const draft = draftId
+        ? await this.ownOpenDraft(userId, draftId)
+        : await this.openDraft(userId);
+      if (!draft) throw new NotFoundException('No open ban draft.');
+
+      const data = apply(draft);
+      const expiresAt = new Date(Date.now() + DRAFT_TTL_MS);
+      const result = await this.drafts.update(
+        { id: draft.id, status: 'open', version: draft.version },
+        { data: data as any, version: draft.version + 1, expiresAt },
+      );
+      if (result.affected) {
+        return { ...draft, data, version: draft.version + 1, expiresAt };
+      }
+    }
+    throw new ConflictException(
+      'The draft is being changed. Please try again.',
+    );
   }
 
   /** undefined no cambia el campo; null lo borra. Persona existente y nueva se excluyen. */
@@ -444,6 +485,8 @@ export class BanDraftService {
     }
     if (input?.personId) delete next.newPerson;
     if (input?.newPerson) delete next.personId;
+    // Una persona creada en un intento anterior ya no corresponde si cambió la persona
+    if (input?.personId || input?.newPerson) delete next.createdPersonId;
     return next as BanDraftData;
   }
 

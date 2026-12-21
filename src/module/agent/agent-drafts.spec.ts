@@ -48,6 +48,7 @@ const USERS: Record<string, any> = {
     placeId: royal.id,
     place: royal,
   },
+  '6': { id: 'noplace', role: UserRole.MANAGER, placeId: null, place: null },
 };
 const JOHN = '00000000-0000-4000-8000-000000000001';
 const HIDDEN = '00000000-0000-4000-8000-000000000002';
@@ -69,16 +70,20 @@ function draftRepo() {
           id: `00000000-0000-4000-9000-00000000000${n}`,
           createdAt: new Date(),
         });
-        rows.push(x);
+        rows.push({ ...x, data: JSON.parse(JSON.stringify(x.data)) });
       } else {
         const i = rows.findIndex((r) => r.id === x.id);
-        rows[i] = x;
+        rows[i] = { ...x, data: JSON.parse(JSON.stringify(x.data)) };
       }
       return x;
     }),
-    findOne: jest.fn(
-      async ({ where }: any) => rows.find((r) => matches(r, where)) ?? null,
-    ),
+    findOne: jest.fn(async ({ where }: any) => {
+      // Copia, como una base real: cambiar la fila no cambia lo ya leído
+      const row = rows.find((r) => matches(r, where));
+      return row
+        ? { ...row, data: JSON.parse(JSON.stringify(row.data)) }
+        : null;
+    }),
     find: jest.fn(async ({ where }: any) =>
       rows.filter((r) => matches(r, where)),
     ),
@@ -486,5 +491,100 @@ describe('Agent drafts', () => {
     bannedRepo.findOne.mockResolvedValue({ id: 'other' });
     const res = await post('/agent/drafts').send(full);
     expect(res.body.problems).toContain('Incident number 77 is already used.');
+  });
+
+  describe('arreglos de la revisión', () => {
+    it('la reserva del confirm se mantiene mientras se crea el ban (persona nueva)', async () => {
+      const { personId, ...rest } = full;
+      const { draftId } = (
+        await post('/agent/drafts').send({
+          ...rest,
+          newPerson: { name: 'Bob', gender: 'Male' },
+        })
+      ).body;
+      let versionDuring = 0;
+      bannedService.create.mockImplementationOnce(async () => {
+        versionDuring = drafts.rows[0].version;
+        return { id: 'ban-1' };
+      });
+      const res = await post(`/agent/drafts/${draftId}/confirm`).send({
+        version: 1,
+      });
+      expect(res.status).toBe(201);
+      expect(versionDuring).toBe(2);
+      expect(drafts.rows[0].status).toBe('confirmed');
+    });
+
+    it('fotos que llegan a la vez se guardan todas', async () => {
+      const { draftId } = (await post('/agent/drafts').send({ personId: JOHN }))
+        .body;
+      let n = 0;
+      cloudinary.uploadImage.mockImplementation(async () => {
+        n += 1;
+        const url = `https://res.cloudinary.com/x/${n}.jpg`;
+        await new Promise((r) => setTimeout(r, 5));
+        return url;
+      });
+      const send = () =>
+        post(`/agent/drafts/${draftId}/photos`).attach(
+          'photo',
+          Buffer.from('img'),
+          { filename: 'p.jpg', contentType: 'image/jpeg' },
+        );
+      const results = await Promise.all([send(), send(), send()]);
+      expect(results.map((r) => r.status)).toEqual([201, 201, 201]);
+      expect(drafts.rows[0].data.photoUrls).toHaveLength(3);
+      expect(drafts.rows[0].version).toBe(4);
+    });
+
+    it('cambiar la persona nueva tras un intento fallido no reusa la persona ya creada', async () => {
+      const { personId, ...rest } = full;
+      const { draftId } = (
+        await post('/agent/drafts').send({
+          ...rest,
+          newPerson: { name: 'Bob', lastName: 'Lee', gender: 'Male' },
+        })
+      ).body;
+      bannedService.create.mockRejectedValueOnce(
+        new ConflictException('Incident number already exists'),
+      );
+      await post(`/agent/drafts/${draftId}/confirm`).send({ version: 1 });
+      expect(drafts.rows[0].data.createdPersonId).toBe(NEW_PERSON);
+
+      await patch('/agent/drafts/current').send({
+        newPerson: { name: 'Robert', lastName: 'Smith', gender: 'Male' },
+      });
+      expect(drafts.rows[0].data.createdPersonId).toBeUndefined();
+      personService.create.mockResolvedValueOnce({
+        id: '00000000-0000-4000-8000-000000000004',
+      });
+      await post(`/agent/drafts/${draftId}/confirm`).send({ version: 2 });
+      expect(personService.create).toHaveBeenCalledTimes(2);
+      expect(bannedService.create.mock.calls[1][0].personId).toBe(
+        '00000000-0000-4000-8000-000000000004',
+      );
+    });
+
+    it('locales repetidos o número de incidente fuera de rango se rechazan', async () => {
+      expect(
+        (await post('/agent/drafts').send({ placeIds: [royal.id, royal.id] }))
+          .status,
+      ).toBe(400);
+      expect(
+        (await post('/agent/drafts').send({ incidentNumber: 3000000000 }))
+          .status,
+      ).toBe(400);
+    });
+
+    it('un MANAGER sin local no puede confirmar y el borrador lo dice', async () => {
+      const res = await post('/agent/drafts', '6').send({
+        ...full,
+        placeIds: [royal.id],
+      });
+      expect(res.body.canConfirm).toBe(false);
+      expect(res.body.problems).toContain(
+        'Your user has no venue assigned, so you cannot create bans.',
+      );
+    });
   });
 });
