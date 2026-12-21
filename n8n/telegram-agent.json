@@ -1002,7 +1002,7 @@
                 "conditions": [
                   {
                     "id": "48ae6b70-766b-4e13-ac27-e6d9ad0c460b",
-                    "leftValue": "={{ !!$('Incoming').first().json.callback }}",
+                    "leftValue": "={{ !!$('Incoming').first().json.callback && !['confirm', 'cancel'].includes($('Incoming').first().json.callback.kind) }}",
                     "rightValue": "",
                     "operator": {
                       "type": "boolean",
@@ -1090,6 +1090,31 @@
               },
               "renameOutput": true,
               "outputKey": "voice"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3fde1d29-abc0-49fb-b810-14f53879e496",
+                    "leftValue": "={{ ['confirm', 'cancel'].includes($('Incoming').first().json.callback?.kind) }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "draft"
             }
           ]
         },
@@ -1471,7 +1496,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Un toque de botón (callback_query) se convierte en un mensaje equivalente,\n// así el resto del workflow trata igual un toque que un mensaje escrito.\n// El botón solo trae un id; el back revisa los permisos de quien lo tocó.\nconst update = $input.first().json;\nconst cq = update.callback_query;\nif (!cq) return [{ json: { message: update.message, callback: null } }];\n\nconst original = cq.message || {};\nconst data = String(cq.data || '');\nconst m = data.match(/^([pn]):([a-z]{2}):([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/);\nconst button = (original.reply_markup?.inline_keyboard || []).flat().find((b) => b.callback_data === data);\nconst label = String(button?.text || '').replace(/\"/g, \"'\").slice(0, 100);\nconst lang = m ? m[2] : 'en';\nlet language = 'English';\ntry { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || 'English'; } catch {}\n\nlet kind = 'invalid';\nlet text = '';\nif (m?.[1] === 'p') {\n  kind = 'person';\n  text = `Button: the user picked \"${label}\" (personId ${m[3]}). Reply in ${language}.`;\n} else if (m?.[1] === 'n') {\n  kind = 'notice';\n  text = `Button: the user asked for the barring notice of ban ${m[3]}. Reply in ${language}.`;\n}\n\nreturn [{ json: {\n  message: { message_id: original.message_id, chat: original.chat, from: cq.from, date: original.date, text },\n  callback: { id: cq.id, kind, lang, targetId: m ? m[3] : null, label, messageId: original.message_id, originalText: original.text || '' },\n} }];\n"
+        "jsCode": "// Un toque de botón (callback_query) se convierte en un mensaje equivalente,\n// así el resto del workflow trata igual un toque que un mensaje escrito.\n// El botón solo trae un id; el back revisa los permisos de quien lo tocó.\nconst update = $input.first().json;\nconst cq = update.callback_query;\nif (!cq) return [{ json: { message: update.message, callback: null } }];\n\nconst original = cq.message || {};\nconst data = String(cq.data || '');\nconst UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';\nconst m = data.match(new RegExp(`^([pn]):([a-z]{2}):(${UUID})$`));\n// Botones del borrador de ban: van directo al back, sin el agente.\nconst confirm = data.match(new RegExp(`^c:([a-z]{2}):(${UUID}):([1-9][0-9]{0,8})$`));\nconst cancel = data.match(new RegExp(`^x:([a-z]{2}):(${UUID})$`));\nconst draftTap = confirm || cancel;\nconst button = (original.reply_markup?.inline_keyboard || []).flat().find((b) => b.callback_data === data);\nconst label = String(button?.text || '').replace(/\"/g, \"'\").slice(0, 100);\nconst lang = m ? m[2] : draftTap ? draftTap[1] : 'en';\nlet language = 'English';\ntry { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || 'English'; } catch {}\n\nlet kind = 'invalid';\nlet text = '';\nif (m?.[1] === 'p') {\n  kind = 'person';\n  text = `Button: the user picked \"${label}\" (personId ${m[3]}). Reply in ${language}.`;\n} else if (m?.[1] === 'n') {\n  kind = 'notice';\n  text = `Button: the user asked for the barring notice of ban ${m[3]}. Reply in ${language}.`;\n} else if (draftTap) {\n  kind = confirm ? 'confirm' : 'cancel';\n}\n\nreturn [{ json: {\n  message: { message_id: original.message_id, chat: original.chat, from: cq.from, date: original.date, text },\n  callback: { id: cq.id, kind, lang, targetId: m ? m[3] : draftTap ? draftTap[2] : null, version: confirm ? Number(confirm[3]) : null, label, messageId: original.message_id, originalText: original.text || '' },\n} }];\n"
       },
       "name": "Incoming",
       "type": "n8n-nodes-base.code",
@@ -2252,6 +2277,95 @@
           "name": "Agent secret (back) – DEV"
         }
       }
+    },
+    {
+      "id": "c437eabd-5cb5-4e38-a8c3-29d2a291556f",
+      "name": "Draft action",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        1040
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.backUrl }}/agent/drafts/{{ $('Incoming').first().json.callback.targetId }}/{{ $('Incoming').first().json.callback.kind === 'confirm' ? 'confirm' : 'cancel' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-telegram-user-id",
+              "value": "={{ $('Incoming').first().json.message.from.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Incoming').first().json.callback.kind === 'confirm' ? { version: $('Incoming').first().json.callback.version } : {}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "Agent secret (back) – DEV"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $('Incoming').first().json.message.chat.id }}",
+        "messageId": "={{ $('Incoming').first().json.callback.messageId }}",
+        "text": "={{ (() => {\n  // Queda el borrador que vio el usuario y, debajo, lo que respondió el back\n  const { statusCode, body } = $json;\n  const message = Array.isArray(body?.message) ? body.message.join('; ') : body?.message;\n  const result = statusCode >= 200 && statusCode < 300 && body?.text ? body.text\n    : statusCode >= 400 && statusCode < 500 && message ? message\n    : \"I couldn't save it. Please try again.\";\n  const end = '\\n\\n→ ' + result;\n  return $('Incoming').first().json.callback.originalText.slice(0, Math.max(0, 4096 - end.length)) + end;\n})() }}",
+        "replyMarkup": "none",
+        "additionalFields": {}
+      },
+      "name": "Draft result",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2080,
+        1040
+      ],
+      "id": "8abeca05-d491-49fd-a0b9-170937394923",
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram – DEV"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "9033f313-39ca-45c3-ab38-f321e28e131d",
+      "name": "Forget draft chat",
+      "type": "@n8n/n8n-nodes-langchain.memoryManager",
+      "typeVersion": 1.1,
+      "position": [
+        2320,
+        1040
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "mode": "delete",
+        "deleteMode": "all"
+      }
     }
   ],
   "connections": {
@@ -2398,6 +2512,11 @@
           },
           {
             "node": "Remember people",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "Forget draft chat",
             "type": "ai_memory",
             "index": 0
           }
@@ -2590,6 +2709,18 @@
         [
           {
             "node": "Voice too long?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer button",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Draft action",
             "type": "main",
             "index": 0
           }
@@ -2975,6 +3106,28 @@
           {
             "node": "Agent",
             "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft action": {
+      "main": [
+        [
+          {
+            "node": "Draft result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft result": {
+      "main": [
+        [
+          {
+            "node": "Forget draft chat",
+            "type": "main",
             "index": 0
           }
         ]
