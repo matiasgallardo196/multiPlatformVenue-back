@@ -9,7 +9,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { In, Repository } from 'typeorm';
-import { BAN_MOTIVES } from '../../shared/ban-motives';
+import {
+  BAN_MOTIVES,
+  isOtherMotive,
+  OTHER_MOTIVE,
+  otherMotiveText,
+} from '../../shared/ban-motives';
 import { Banned } from '../../shared/entities/banned.entity';
 import { BannedPlaceStatus } from '../../shared/entities/bannedPlace.entity';
 import { BanDraft, BanDraftData } from '../../shared/entities/banDraft.entity';
@@ -70,7 +75,7 @@ export class BanDraftService {
     const places = await this.places.find({ order: { name: 'ASC' } });
     return {
       places: places.map(({ id, name, city }) => ({ id, name, city })),
-      motives: [...BAN_MOTIVES],
+      motives: BAN_MOTIVES.filter((m) => m !== OTHER_MOTIVE),
     };
   }
 
@@ -221,7 +226,13 @@ export class BanDraftService {
         incidentNumber: data.incidentNumber,
         startingDate: data.startingDate,
         endingDate: data.endingDate,
-        motive: data.motive,
+        // Igual que la web: las otras razones son un motivo más, con su texto
+        motive: [
+          ...(data.motive ?? []),
+          ...(data.otherReasons?.trim()
+            ? [`${OTHER_MOTIVE}: ${data.otherReasons.trim()}`]
+            : []),
+        ],
         incidentReport: data.incidentReport,
         peopleInvolved: data.peopleInvolved ?? undefined,
         actionTaken: data.actionTaken ?? undefined,
@@ -487,6 +498,13 @@ export class BanDraftService {
     if (input?.newPerson) delete next.personId;
     // Una persona creada en un intento anterior ya no corresponde si cambió la persona
     if (input?.personId || input?.newPerson) delete next.createdPersonId;
+    // "Other serious misconduct" no va en la lista: su texto va en otherReasons
+    if (Array.isArray(next.motive)) {
+      const motives = next.motive as string[];
+      const otherText = motives.map(otherMotiveText).find(Boolean);
+      if (otherText && !input?.otherReasons) next.otherReasons = otherText;
+      next.motive = motives.filter((m) => !isOtherMotive(m));
+    }
     return next as BanDraftData;
   }
 

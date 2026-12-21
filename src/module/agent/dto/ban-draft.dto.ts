@@ -76,6 +76,11 @@ export class BanDraftInputDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
+  otherReasons?: string | null;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(5000)
   incidentReport?: string | null;
 

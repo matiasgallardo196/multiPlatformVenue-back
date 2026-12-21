@@ -1,4 +1,4 @@
-import { BAN_MOTIVES } from '../../shared/ban-motives';
+import { BAN_MOTIVES, isOtherMotive } from '../../shared/ban-motives';
 import { BanDraftData } from '../../shared/entities/banDraft.entity';
 
 /** Todo lo que hace falta para armar el borrador; lo resuelve BanDraftService. */
@@ -58,6 +58,7 @@ export function summarizeDraft(input: DraftSummaryInput): DraftSummary {
   if (!filled(data.startingDate)) missing.push('ban start date');
   if (!filled(data.endingDate)) missing.push('ban end date');
   if (!filled(data.motive)) missing.push('reasons');
+  if (!filled(data.otherReasons)) missing.push('other reasons (what happened)');
   if (!filled(data.incidentReport)) missing.push('incident report');
   if (typeof data.policeNotified !== 'boolean') {
     missing.push('whether police were notified');
@@ -72,7 +73,10 @@ export function summarizeDraft(input: DraftSummaryInput): DraftSummary {
 
   const problems: string[] = [];
   for (const motive of data.motive ?? []) {
-    if (!(BAN_MOTIVES as readonly string[]).includes(motive)) {
+    if (
+      !isOtherMotive(motive) &&
+      !(BAN_MOTIVES as readonly string[]).includes(motive)
+    ) {
       problems.push(`Unknown reason: ${motive}.`);
     }
   }
@@ -139,6 +143,7 @@ function renderText({ data, person, places }: DraftSummaryInput): string {
     `Ban until: ${formatDate(data.endingDate)}`,
     `Venues: ${places.length ? places.map((p) => p.name).join(', ') : MISSING}`,
     `Reasons: ${filled(data.motive) ? data.motive!.join('; ') : MISSING}`,
+    `Other reasons: ${filled(data.otherReasons) ? data.otherReasons!.trim() : MISSING}`,
     'Incident report:',
     filled(data.incidentReport) ? data.incidentReport!.trim() : MISSING,
     `People involved: ${optional(data.peopleInvolved)}`,
