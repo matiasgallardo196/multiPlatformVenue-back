@@ -1053,7 +1053,7 @@
                 "conditions": [
                   {
                     "id": "f1afc0bf-701e-4d70-bdd5-daad8498a09f",
-                    "leftValue": "={{ !!$('Incoming').first().json.message.photo || /^image\\/(jpeg|png|webp)$/.test($('Incoming').first().json.message.document?.mime_type || '') }}",
+                    "leftValue": "={{ !$('Incoming').first().json.callback && (!!$('Incoming').first().json.message.photo || /^image\\/(jpeg|png|webp)$/.test($('Incoming').first().json.message.document?.mime_type || '')) }}",
                     "rightValue": "",
                     "operator": {
                       "type": "boolean",
@@ -1078,7 +1078,7 @@
                 "conditions": [
                   {
                     "id": "7d8ec93d-8d24-49b2-a77e-1bab9d2de7d2",
-                    "leftValue": "={{ !!($('Incoming').first().json.message.voice || $('Incoming').first().json.message.audio) }}",
+                    "leftValue": "={{ !$('Incoming').first().json.callback && (!!($('Incoming').first().json.message.voice || $('Incoming').first().json.message.audio)) }}",
                     "rightValue": "",
                     "operator": {
                       "type": "boolean",
