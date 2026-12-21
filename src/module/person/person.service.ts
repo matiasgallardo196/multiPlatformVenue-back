@@ -8,9 +8,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Person } from 'src/shared/entities/person.entity';
 import { Banned } from 'src/shared/entities/banned.entity';
-import { PersonPlaceAccess, PersonAccessType } from 'src/shared/entities/personPlaceAccess.entity';
+import {
+  PersonPlaceAccess,
+  PersonAccessType,
+} from 'src/shared/entities/personPlaceAccess.entity';
 import { PlaceSettings } from 'src/shared/entities/placeSettings.entity';
-import { PersonHistory, PersonHistoryAction } from 'src/shared/entities/personHistory.entity';
+import {
+  PersonHistory,
+  PersonHistoryAction,
+} from 'src/shared/entities/personHistory.entity';
 import { Place } from 'src/shared/entities/place.entity';
 import { CreatePersonDto } from './dto/create-person.dto';
 import { UpdatePersonDto } from './dto/update-person.dto';
@@ -54,9 +60,9 @@ export class PersonService {
       .join(' ');
   }
 
-  private normalizeNames<T extends { name?: string; lastName?: string; nickname?: string }>(
-    data: T,
-  ): T {
+  private normalizeNames<
+    T extends { name?: string; lastName?: string; nickname?: string },
+  >(data: T): T {
     return {
       ...data,
       name: this.toTitleCase(data.name) ?? data.name,
@@ -65,7 +71,11 @@ export class PersonService {
     };
   }
 
-  private getInitials(name?: string, lastName?: string, nickname?: string): string | null {
+  private getInitials(
+    name?: string,
+    lastName?: string,
+    nickname?: string,
+  ): string | null {
     const n = (name || '').trim();
     const l = (lastName || '').trim();
     if (n || l) {
@@ -87,9 +97,13 @@ export class PersonService {
     return null;
   }
 
-  private generateDiceBearUrl(seed: string, gender?: 'Male' | 'Female'): string {
+  private generateDiceBearUrl(
+    seed: string,
+    gender?: 'Male' | 'Female',
+  ): string {
     const safeSeed = encodeURIComponent(seed);
-    const bg = gender === 'Male' ? '3b82f6' : gender === 'Female' ? 'ec4899' : '9ca3af';
+    const bg =
+      gender === 'Male' ? '3b82f6' : gender === 'Female' ? 'ec4899' : '9ca3af';
     return `https://api.dicebear.com/7.x/initials/svg?seed=${safeSeed}&radius=50&fontFamily=Arial&fontWeight=700&backgroundColor=${bg}`;
   }
 
@@ -122,10 +136,19 @@ export class PersonService {
     if (!user) throw new NotFoundException('User not found');
 
     const normalized = this.normalizeNames(data);
-    if (!normalized.imagenProfileUrl || normalized.imagenProfileUrl.length === 0) {
-      const initials = this.getInitials(normalized.name, normalized.lastName, normalized.nickname);
+    if (
+      !normalized.imagenProfileUrl ||
+      normalized.imagenProfileUrl.length === 0
+    ) {
+      const initials = this.getInitials(
+        normalized.name,
+        normalized.lastName,
+        normalized.nickname,
+      );
       if (initials) {
-        normalized.imagenProfileUrl = [this.generateDiceBearUrl(initials, normalized.gender as any)];
+        normalized.imagenProfileUrl = [
+          this.generateDiceBearUrl(initials, normalized.gender as any),
+        ];
       }
     }
     const person = this.personRepository.create(normalized);
@@ -153,7 +176,9 @@ export class PersonService {
     return saved;
   }
 
-  private async getAccessiblePersonIds(userId: string): Promise<string[] | null> {
+  private async getAccessiblePersonIds(
+    userId: string,
+  ): Promise<string[] | null> {
     const user = await this.userService.findById(userId);
     if (!user) return [];
 
@@ -206,7 +231,10 @@ export class PersonService {
     });
   }
 
-  private async getAccessInfo(personId: string, forPlaceId: string | null): Promise<{
+  private async getAccessInfo(
+    personId: string,
+    forPlaceId: string | null,
+  ): Promise<{
     ownerPlaceId: string | null;
     ownerPlaceName: string | null;
     accessType: PersonAccessType | null;
@@ -219,8 +247,12 @@ export class PersonService {
       relations: ['place'],
     });
 
-    const ownerAccess = allAccess.find((a) => a.accessType === PersonAccessType.OWNER);
-    const myAccess = forPlaceId ? allAccess.find((a) => a.placeId === forPlaceId) : null;
+    const ownerAccess = allAccess.find(
+      (a) => a.accessType === PersonAccessType.OWNER,
+    );
+    const myAccess = forPlaceId
+      ? allAccess.find((a) => a.placeId === forPlaceId)
+      : null;
 
     // Build list of venues that have SHARED access (exclude owner for tooltip)
     const ownerPlaceId = ownerAccess?.placeId;
@@ -249,7 +281,13 @@ export class PersonService {
       ownerPlaceId?: string;
     },
     options?: { page?: number; limit?: number; fields?: string[] },
-  ): Promise<{ items: PersonWithAccess[]; total: number; page: number; limit: number; hasNext: boolean }> {
+  ): Promise<{
+    items: PersonWithAccess[];
+    total: number;
+    page: number;
+    limit: number;
+    hasNext: boolean;
+  }> {
     const user = await this.userService.findById(userId);
     const accessibleIds = await this.getAccessiblePersonIds(userId);
 
@@ -257,7 +295,13 @@ export class PersonService {
 
     if (accessibleIds !== null) {
       if (accessibleIds.length === 0) {
-        return { items: [], total: 0, page: 1, limit: options?.limit || 20, hasNext: false };
+        return {
+          items: [],
+          total: 0,
+          page: 1,
+          limit: options?.limit || 20,
+          hasNext: false,
+        };
       }
       qb.andWhere('person.id IN (:...accessibleIds)', { accessibleIds });
     }
@@ -270,7 +314,7 @@ export class PersonService {
       const searchTerm = `%${filters.search.trim().toLowerCase()}%`;
       qb.andWhere(
         '(LOWER(person.name) LIKE :search OR LOWER(person.lastName) LIKE :search OR LOWER(person.nickname) LIKE :search)',
-        { search: searchTerm }
+        { search: searchTerm },
       );
     }
 
@@ -280,10 +324,16 @@ export class PersonService {
         qb.orderBy('person.createdAt', 'ASC');
         break;
       case 'name-asc':
-        qb.orderBy('COALESCE(person.name, \'\') || \' \' || COALESCE(person.lastName, \'\') || \' \' || COALESCE(person.nickname, \'\')', 'ASC');
+        qb.orderBy(
+          "COALESCE(person.name, '') || ' ' || COALESCE(person.lastName, '') || ' ' || COALESCE(person.nickname, '')",
+          'ASC',
+        );
         break;
       case 'name-desc':
-        qb.orderBy('COALESCE(person.name, \'\') || \' \' || COALESCE(person.lastName, \'\') || \' \' || COALESCE(person.nickname, \'\')', 'DESC');
+        qb.orderBy(
+          "COALESCE(person.name, '') || ' ' || COALESCE(person.lastName, '') || ' ' || COALESCE(person.nickname, '')",
+          'DESC',
+        );
         break;
       case 'newest-first':
       default:
@@ -293,10 +343,20 @@ export class PersonService {
 
     if (options?.fields && options.fields.length > 0) {
       const allowed = new Set([
-        'id', 'name', 'lastName', 'nickname', 'gender', 'createdAt', 'updatedAt',
-        'documentNumber', 'city', 'imagenProfileUrl',
+        'id',
+        'name',
+        'lastName',
+        'nickname',
+        'gender',
+        'createdAt',
+        'updatedAt',
+        'documentNumber',
+        'city',
+        'imagenProfileUrl',
       ]);
-      const selected = options.fields.filter((f) => allowed.has(f)).map((f) => `person.${f}`);
+      const selected = options.fields
+        .filter((f) => allowed.has(f))
+        .map((f) => `person.${f}`);
       if (selected.length > 0) {
         qb.select(selected);
       }
@@ -304,44 +364,61 @@ export class PersonService {
 
     const page = Math.max(1, options?.page || 1);
     const limit = Math.min(100, Math.max(1, options?.limit || 20));
-    
+
     // Check if we need post-query filtering
-    const needsPostQueryFiltering = filters?.banStatus || filters?.accessType || filters?.ownerPlaceId;
-    
+    const needsPostQueryFiltering =
+      filters?.banStatus || filters?.accessType || filters?.ownerPlaceId;
+
     let items: Person[];
     let dbTotal: number;
-    
+
     if (needsPostQueryFiltering) {
       // Fetch ALL items for post-query filtering
       [items, dbTotal] = await qb.getManyAndCount();
     } else {
       // Use DB pagination for efficiency
-      [items, dbTotal] = await qb.clone().skip((page - 1) * limit).take(limit).getManyAndCount();
+      [items, dbTotal] = await qb
+        .clone()
+        .skip((page - 1) * limit)
+        .take(limit)
+        .getManyAndCount();
     }
 
     const enrichedItems: PersonWithAccess[] = await Promise.all(
       items.map(async (person) => {
-        const accessInfo = await this.getAccessInfo(person.id, user?.placeId || null);
-        
+        const accessInfo = await this.getAccessInfo(
+          person.id,
+          user?.placeId || null,
+        );
+
         // Get ban status for this person
         const bans = await this.bannedRepository
           .createQueryBuilder('b')
           .leftJoinAndSelect('b.bannedPlaces', 'bp')
           .where('b.personId = :personId', { personId: person.id })
           .getMany();
-        
+
         let banStatus: 'active' | 'pending' | 'expired' | 'none' = 'none';
         const now = new Date();
         let hadBans = bans.length > 0;
-        
+
         for (const ban of bans) {
-          const startingDate = ban.startingDate ? new Date(ban.startingDate) : null;
+          const startingDate = ban.startingDate
+            ? new Date(ban.startingDate)
+            : null;
           const endingDate = ban.endingDate ? new Date(ban.endingDate) : null;
-          const isInValidPeriod = startingDate && startingDate <= now && (!endingDate || endingDate >= now);
-          
-          const hasApproved = ban.bannedPlaces?.some((bp) => bp.status === 'approved');
-          const hasPending = ban.bannedPlaces?.some((bp) => bp.status === 'pending');
-          
+          const isInValidPeriod =
+            startingDate &&
+            startingDate <= now &&
+            (!endingDate || endingDate >= now);
+
+          const hasApproved = ban.bannedPlaces?.some(
+            (bp) => bp.status === 'approved',
+          );
+          const hasPending = ban.bannedPlaces?.some(
+            (bp) => bp.status === 'pending',
+          );
+
           if (hasApproved && isInValidPeriod) {
             banStatus = 'active';
             break; // Active is highest priority
@@ -350,47 +427,58 @@ export class PersonService {
             banStatus = 'pending';
           }
         }
-        
+
         // If had bans but none are active or pending, mark as expired
         if (hadBans && banStatus === 'none') {
           banStatus = 'expired';
         }
-        
+
         return {
           ...person,
           ownerPlaceId: accessInfo.ownerPlaceId || undefined,
           ownerPlaceName: accessInfo.ownerPlaceName || undefined,
           accessType: accessInfo.accessType || undefined,
           isShared: accessInfo.isShared,
-          sharedWithPlaces: accessInfo.sharedWithPlaces.length > 0 ? accessInfo.sharedWithPlaces : undefined,
+          sharedWithPlaces:
+            accessInfo.sharedWithPlaces.length > 0
+              ? accessInfo.sharedWithPlaces
+              : undefined,
           banStatus,
         };
       }),
     );
-    
+
     // Apply post-query filters
     let filteredItems = enrichedItems;
-    
+
     if (filters?.banStatus) {
-      filteredItems = filteredItems.filter((p) => p.banStatus === filters.banStatus);
+      filteredItems = filteredItems.filter(
+        (p) => p.banStatus === filters.banStatus,
+      );
     }
-    
+
     if (filters?.accessType) {
       if (filters.accessType === 'shared') {
         // Shared with me means I am NOT the owner
-        filteredItems = filteredItems.filter((p) => p.accessType === PersonAccessType.SHARED);
+        filteredItems = filteredItems.filter(
+          (p) => p.accessType === PersonAccessType.SHARED,
+        );
       } else {
-        filteredItems = filteredItems.filter((p) => p.accessType === filters.accessType);
+        filteredItems = filteredItems.filter(
+          (p) => p.accessType === filters.accessType,
+        );
       }
     }
-    
+
     if (filters?.ownerPlaceId) {
-      filteredItems = filteredItems.filter((p) => p.ownerPlaceId === filters.ownerPlaceId);
+      filteredItems = filteredItems.filter(
+        (p) => p.ownerPlaceId === filters.ownerPlaceId,
+      );
     }
-    
+
     // Apply pagination to filtered results
     const total = needsPostQueryFiltering ? filteredItems.length : dbTotal;
-    const paginatedItems = needsPostQueryFiltering 
+    const paginatedItems = needsPostQueryFiltering
       ? filteredItems.slice((page - 1) * limit, page * limit)
       : filteredItems;
     const hasNext = page * limit < total;
@@ -419,11 +507,30 @@ export class PersonService {
       ownerPlaceName: accessInfo.ownerPlaceName || undefined,
       accessType: accessInfo.accessType || undefined,
       isShared: accessInfo.isShared,
-      sharedWithPlaces: accessInfo.sharedWithPlaces.length > 0 ? accessInfo.sharedWithPlaces : undefined,
+      sharedWithPlaces:
+        accessInfo.sharedWithPlaces.length > 0
+          ? accessInfo.sharedWithPlaces
+          : undefined,
     };
   }
 
-  async update(id: string, data: UpdatePersonDto, userId: string): Promise<Person> {
+  /** Si el usuario puede editar a la persona en la web (ADMIN o local dueño). */
+  async canEdit(personId: string, userId: string): Promise<boolean> {
+    const user = await this.userService.findById(userId);
+    if (!user) return false;
+    // Misma regla que update(): solo se exige ser dueño si no es ADMIN y tiene local
+    if (isAdmin(user.role) || !user.placeId) return true;
+    const access = await this.accessRepository.findOne({
+      where: { personId, placeId: user.placeId },
+    });
+    return access?.accessType === PersonAccessType.OWNER;
+  }
+
+  async update(
+    id: string,
+    data: UpdatePersonDto,
+    userId: string,
+  ): Promise<Person> {
     const user = await this.userService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 
@@ -435,7 +542,9 @@ export class PersonService {
         where: { personId: id, placeId: user.placeId },
       });
       if (!access || access.accessType !== PersonAccessType.OWNER) {
-        throw new ForbiddenException('Only the venue that created this person can edit their details');
+        throw new ForbiddenException(
+          'Only the venue that created this person can edit their details',
+        );
       }
     }
 
@@ -445,7 +554,10 @@ export class PersonService {
     for (const key of Object.keys(normalized) as (keyof typeof normalized)[]) {
       const oldVal = (person as any)[key];
       const newVal = normalized[key];
-      if (newVal !== undefined && JSON.stringify(oldVal) !== JSON.stringify(newVal)) {
+      if (
+        newVal !== undefined &&
+        JSON.stringify(oldVal) !== JSON.stringify(newVal)
+      ) {
         changes.push({ field: key, oldValue: oldVal, newValue: newVal });
       }
     }
@@ -454,13 +566,22 @@ export class PersonService {
     const saved = await this.personRepository.save(person);
 
     if (changes.length > 0) {
-      await this.recordHistory(id, PersonHistoryAction.UPDATED, userId, user.placeId || null, changes);
+      await this.recordHistory(
+        id,
+        PersonHistoryAction.UPDATED,
+        userId,
+        user.placeId || null,
+        changes,
+      );
     }
 
     return saved;
   }
 
-  async remove(id: string, userId: string): Promise<{ removed: 'access' | 'person'; message: string }> {
+  async remove(
+    id: string,
+    userId: string,
+  ): Promise<{ removed: 'access' | 'person'; message: string }> {
     const user = await this.userService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 
@@ -473,8 +594,8 @@ export class PersonService {
       where: { personId: id },
     });
 
-    const myAccess = user.placeId 
-      ? allAccess.find((a) => a.placeId === user.placeId) 
+    const myAccess = user.placeId
+      ? allAccess.find((a) => a.placeId === user.placeId)
       : null;
 
     if (!isAdmin(user.role) && !myAccess) {
@@ -490,12 +611,17 @@ export class PersonService {
         .getCount();
 
       if (myBanCount > 0) {
-        throw new ConflictException('Cannot remove person with active bans in your venue. Remove the bans first.');
+        throw new ConflictException(
+          'Cannot remove person with active bans in your venue. Remove the bans first.',
+        );
       }
     }
 
     if (allAccess.length > 1 && myAccess && user.placeId) {
-      await this.accessRepository.delete({ personId: id, placeId: user.placeId });
+      await this.accessRepository.delete({
+        personId: id,
+        placeId: user.placeId,
+      });
 
       if (myAccess.accessType === PersonAccessType.OWNER) {
         const otherAccess = allAccess.find((a) => a.placeId !== user.placeId);
@@ -514,11 +640,17 @@ export class PersonService {
         }
       }
 
-      await this.recordHistory(id, PersonHistoryAction.ACCESS_REMOVED, userId, user.placeId || null);
+      await this.recordHistory(
+        id,
+        PersonHistoryAction.ACCESS_REMOVED,
+        userId,
+        user.placeId || null,
+      );
 
       return {
         removed: 'access',
-        message: 'Your venue access to this person has been removed. The person still exists for other venues.',
+        message:
+          'Your venue access to this person has been removed. The person still exists for other venues.',
       };
     }
 
@@ -558,8 +690,12 @@ export class PersonService {
     });
 
     const userIds = [...new Set(history.map((h) => h.performedByUserId))];
-    const users = await Promise.all(userIds.map((uid) => this.userService.findById(uid)));
-    const userMap = new Map(users.filter(Boolean).map((u) => [u!.id, u!.userName]));
+    const users = await Promise.all(
+      userIds.map((uid) => this.userService.findById(uid)),
+    );
+    const userMap = new Map(
+      users.filter(Boolean).map((u) => [u!.id, u!.userName]),
+    );
 
     return history.map((h) => ({
       ...h,

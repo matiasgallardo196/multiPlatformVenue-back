@@ -37,7 +37,11 @@ export interface AgentPersonResult {
   // Solo en coincidencias exactas: si el nombre es apenas parecido, primero hay
   // que confirmar quién es y recién después informar sus bans
   activeBan?: boolean;
-  activeBans?: { id: string; until: string | null; places: (string | null)[] }[];
+  activeBans?: {
+    id: string;
+    until: string | null;
+    places: (string | null)[];
+  }[];
   pendingBan?: boolean;
 }
 
